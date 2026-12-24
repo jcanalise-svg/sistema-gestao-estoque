@@ -1,0 +1,914 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Modelo de dados assumido
+    // ===============================================================
+    // usuarios/{uid}: perfil vinculado ao UID do Firebase Auth. Campos obrigatórios:
+    // nome:string(1-120), email:string(3-160), setor:string(0-80), cargo:string(0-80),
+    // matricula:string(0-40), telefone:string(0-30), dataAdmissao:string(0-10; YYYY-MM-DD),
+    // observacoes:string(0-500), role:funcionario|chefe, status:pendente|aprovado|recusado|bloqueado,
+    // permissions:map legado de quatro chaves ou mapa granular com 24 chaves booleanas,
+    // createdAt:timestamp imutável, updatedAt:timestamp atualizado pelo servidor.
+    // Cada perfil só pode ser criado para o próprio UID. Novas contas começam como
+    // usuários pendentes, sem permissões; somente um Gestor existente pode aprovar.
+    //
+    // alimentos/{id}: nome:string(1-120), categoria:string(1-80), unidade:string(1-12),
+    // estoqueMinimo:number(0-1e9), ativo:boolean, createdAt/updatedAt:timestamp,
+    // createdBy/updatedBy:string UID (createdAt/createdBy imutáveis).
+    //
+    // lotes/{id}: alimentoId:string document ID, lote opcional:string(0-80), fabricação/validade/dataEntrada opcionais
+    // como YYYY-MM-DD ou vazios, quantidade:number(0-1e9), fornecedor:string(0-120),
+    // createdAt/updatedAt:timestamp, createdBy:string UID; updatedBy:string UID após alteração.
+    // Somente quantidade, updatedAt e updatedBy podem mudar em um lote existente.
+    //
+    // movimentacoes/{id}: loteId/alimentoId:string document IDs, tipo:entrada|saida|ajuste,
+    // quantidade/quantidadeAntes/quantidadeDepois:number(0-1e9), quantidadeInformada:number opcional
+    // em registros normais, origem:string opcional apenas para o saldo inicial, observacao:string(0-300),
+    // responsavelUid:string UID, responsavelNome:string(1-120), createdAt:timestamp.
+    // Histórico imutável; cada movimento precisa corresponder à alteração atômica de seu lote.
+    // notasEntrada/{id}: dados imutáveis da nota, itens previstos e acumulados; nunca altera o estoque.
+    // recebimentos/{id}: histórico imutável de cada conferência, vinculado à atualização da nota.
+    // categorias/{id} e unidades/{id}: nome:string, createdAt:timestamp imutável,
+    // createdBy:string UID. Permissões granulares controlam cadastro, edição e exclusão.
+    // desenvolvedores/{id}: nome, funcao, email, observacao, createdAt, createdBy; Gestor gerencia.
+    //
+    // Não há campos de armazenamento ou subcoleções no modelo do app.
+    // ===============================================================
+
+    // ---------------------------------------------------------------
+    // Helpers de identidade, validação e autorização
+    // ---------------------------------------------------------------
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Os documentos de usuarios são identificados pelo UID no caminho e não repetem
+    // esse valor em um campo. Estes guards também impedem futura inclusão/alteração de uid.
+    function isDocOwner(userId) {
+      return isOwner(userId);
+    }
+
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) || request.resource.data.uid == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return !('uid' in request.resource.data) || request.resource.data.uid == resource.data.uid;
+    }
+
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function validString(value, minLength, maxLength) {
+      return value is string && value.size() >= minLength && value.size() <= maxLength;
+    }
+
+    function validUid(value) {
+      return validString(value, 1, 128) && value.matches('^[A-Za-z0-9_-]{1,128}$');
+    }
+
+    function validDocumentId(value) {
+      return validString(value, 1, 150) && value.matches('^[A-Za-z0-9_-]{1,150}$');
+    }
+
+    function validEmail(value) {
+      return validString(value, 3, 160)
+        && value.matches('^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$');
+    }
+
+    function validDateString(value) {
+      return value is string
+        && value.size() <= 10
+        && (value == '' || value.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'));
+    }
+
+    function isRecent(value) {
+      return value is timestamp
+        && value > request.time - duration.value(5, 'm')
+        && value <= request.time;
+    }
+
+    function perfilExiste() {
+      return isAuthenticated()
+        && exists(/databases/$(database)/documents/usuarios/$(request.auth.uid));
+    }
+
+    function perfilAtual() {
+      return get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data;
+    }
+
+    function aprovado() {
+      return perfilExiste() && perfilAtual().status == 'aprovado';
+    }
+
+    function chefe() {
+      return aprovado() && perfilAtual().role == 'chefe';
+    }
+
+    function nutricionista() {
+      return aprovado()
+        && perfilAtual().role == 'funcionario'
+        && perfilAtual().cargo == 'Nutricionista';
+    }
+
+    function temPermissao(nome) {
+      return perfilExiste()
+          && perfilAtual().status == 'aprovado'
+          && (perfilAtual().role == 'chefe' || temPermissaoFuncionario(nome));
+    }
+
+    function temPermissaoFuncionario(nome) {
+      let perfil = perfilAtual();
+      let permissions = perfil.get('permissions', null);
+      let hasGranularPermissions = permissions is map && permissions.keys().hasAny([
+        'dashboard_view', 'alimentos_view', 'alimentos_create', 'alimentos_edit', 'alimentos_delete',
+        'estoque_view', 'estoque_lote_create', 'estoque_lote_edit', 'estoque_ajustar',
+        'recebimentos_view', 'recebimentos_create', 'recebimentos_conferir', 'recebimentos_encerrar',
+        'movimentacoes_view', 'movimentacoes_create', 'movimentacoes_edit', 'movimentacoes_delete', 'movimentacoes_export',
+        'catalogos_view', 'catalogos_create', 'catalogos_edit', 'catalogos_delete',
+        'relatorios_view', 'relatorios_export'
+      ]);
+      return perfil.role == 'funcionario'
+        && permissions is map
+        && (permissions.get(nome, false) == true
+          || (nome == 'recebimentos_conferir'
+            && permissions.get('recebimentos_view', false) == true)
+          || (!hasGranularPermissions
+            && (perfil.cargo == 'Nutricionista' || permissaoLegada(nome))));
+    }
+
+    function isValidPermissions(permissions) {
+      return permissions is map
+        && (
+          (permissions.keys().hasAll([
+            'dashboard_view', 'alimentos_view', 'alimentos_create', 'alimentos_edit', 'alimentos_delete',
+            'estoque_view', 'estoque_lote_create', 'estoque_lote_edit', 'estoque_ajustar',
+            'recebimentos_view', 'recebimentos_create', 'recebimentos_conferir', 'recebimentos_encerrar',
+            'movimentacoes_view', 'movimentacoes_create', 'movimentacoes_edit', 'movimentacoes_delete', 'movimentacoes_export',
+            'catalogos_view', 'catalogos_create', 'catalogos_edit', 'catalogos_delete',
+            'relatorios_view', 'relatorios_export'
+          ])
+          && permissions.keys().hasOnly([
+            'dashboard_view', 'alimentos_view', 'alimentos_create', 'alimentos_edit', 'alimentos_delete',
+            'estoque_view', 'estoque_lote_create', 'estoque_lote_edit', 'estoque_ajustar',
+            'recebimentos_view', 'recebimentos_create', 'recebimentos_conferir', 'recebimentos_encerrar',
+            'movimentacoes_view', 'movimentacoes_create', 'movimentacoes_edit', 'movimentacoes_delete', 'movimentacoes_export',
+            'catalogos_view', 'catalogos_create', 'catalogos_edit', 'catalogos_delete',
+            'relatorios_view', 'relatorios_export'
+          ])
+          && permissions.dashboard_view is bool
+          && permissions.alimentos_view is bool && permissions.alimentos_create is bool
+          && permissions.alimentos_edit is bool && permissions.alimentos_delete is bool
+          && permissions.estoque_view is bool && permissions.estoque_lote_create is bool
+          && permissions.estoque_lote_edit is bool && permissions.estoque_ajustar is bool
+          && permissions.recebimentos_view is bool && permissions.recebimentos_create is bool
+          && permissions.recebimentos_conferir is bool && permissions.recebimentos_encerrar is bool
+          && permissions.movimentacoes_view is bool && permissions.movimentacoes_create is bool
+          && permissions.movimentacoes_edit is bool && permissions.movimentacoes_delete is bool
+          && permissions.movimentacoes_export is bool
+          && permissions.catalogos_view is bool && permissions.catalogos_create is bool
+          && permissions.catalogos_edit is bool && permissions.catalogos_delete is bool
+          && permissions.relatorios_view is bool && permissions.relatorios_export is bool
+          && (!permissions.alimentos_create || permissions.alimentos_view)
+          && (!permissions.alimentos_edit || permissions.alimentos_view)
+          && (!permissions.alimentos_delete || permissions.alimentos_view)
+          && (!permissions.estoque_lote_create || permissions.estoque_view)
+          && (!permissions.estoque_lote_edit || permissions.estoque_view)
+          && (!permissions.estoque_ajustar || permissions.estoque_view)
+          && (!permissions.recebimentos_create || permissions.recebimentos_view)
+          && (!permissions.recebimentos_conferir || permissions.recebimentos_view)
+          && (!permissions.recebimentos_encerrar || permissions.recebimentos_view)
+          && (!permissions.movimentacoes_create || permissions.movimentacoes_view)
+          && (!permissions.movimentacoes_edit || permissions.movimentacoes_view)
+          && (!permissions.movimentacoes_delete || permissions.movimentacoes_view)
+          && (!permissions.movimentacoes_export || permissions.movimentacoes_view)
+          && (!permissions.catalogos_create || permissions.catalogos_view)
+          && (!permissions.catalogos_edit || permissions.catalogos_view)
+          && (!permissions.catalogos_delete || permissions.catalogos_view)
+          && (!permissions.relatorios_export || permissions.relatorios_view))
+          || (permissions.keys().hasAll(['alimentos', 'estoque', 'movimentacoes', 'relatorios'])
+            && permissions.keys().hasOnly(['alimentos', 'estoque', 'movimentacoes', 'relatorios'])
+            && permissions.alimentos is bool && permissions.estoque is bool
+            && permissions.movimentacoes is bool && permissions.relatorios is bool)
+        );
+    }
+
+    function permissaoLegada(nome) {
+      let permissions = perfilAtual().permissions;
+      let aliments = permissions.get('alimentos', false) == true;
+      let stock = permissions.get('estoque', false) == true;
+      let movements = permissions.get('movimentacoes', false) == true;
+      let reports = permissions.get('relatorios', false) == true;
+      return (nome in ['alimentos_view', 'alimentos_create', 'alimentos_edit'] && aliments)
+        || (nome == 'estoque_view' && stock)
+        || (nome in [
+          'estoque_lote_create', 'estoque_lote_edit', 'estoque_ajustar', 'recebimentos_view',
+          'recebimentos_create', 'recebimentos_conferir', 'recebimentos_encerrar'
+        ] && stock && movements)
+        || (nome in ['movimentacoes_view', 'movimentacoes_export'] && movements)
+        || (nome == 'movimentacoes_create' && stock && movements)
+        || (nome in ['relatorios_view', 'relatorios_export'] && reports)
+        || (nome == 'dashboard_view' && aliments && stock)
+        || (nome in ['alimentos_view', 'estoque_view', 'recebimentos_view', 'movimentacoes_view', 'relatorios_view']
+          && (aliments || stock || movements || reports));
+    }
+
+    function semPermissoes(permissions) {
+      return permissions.get('dashboard_view', false) == false
+        && permissions.get('alimentos_view', false) == false
+        && permissions.get('alimentos_create', false) == false
+        && permissions.get('alimentos_edit', false) == false
+        && permissions.get('alimentos_delete', false) == false
+        && permissions.get('estoque_view', false) == false
+        && permissions.get('estoque_lote_create', false) == false
+        && permissions.get('estoque_lote_edit', false) == false
+        && permissions.get('estoque_ajustar', false) == false
+        && permissions.get('recebimentos_view', false) == false
+        && permissions.get('recebimentos_create', false) == false
+        && permissions.get('recebimentos_conferir', false) == false
+        && permissions.get('recebimentos_encerrar', false) == false
+        && permissions.get('movimentacoes_view', false) == false
+        && permissions.get('movimentacoes_create', false) == false
+        && permissions.get('movimentacoes_edit', false) == false
+        && permissions.get('movimentacoes_delete', false) == false
+        && permissions.get('movimentacoes_export', false) == false
+        && permissions.get('catalogos_view', false) == false
+        && permissions.get('catalogos_create', false) == false
+        && permissions.get('catalogos_edit', false) == false
+        && permissions.get('catalogos_delete', false) == false
+        && permissions.get('relatorios_view', false) == false
+        && permissions.get('relatorios_export', false) == false
+        && permissions.get('alimentos', false) == false
+        && permissions.get('estoque', false) == false
+        && permissions.get('movimentacoes', false) == false
+        && permissions.get('relatorios', false) == false;
+    }
+
+    function isValidUser(data) {
+      return hasRequiredFields(data, [
+          'nome', 'email', 'setor', 'cargo', 'matricula', 'telefone', 'dataAdmissao',
+          'observacoes', 'role', 'status', 'permissions', 'createdAt', 'updatedAt'
+        ])
+        && hasOnlyAllowedFields(data, [
+          'nome', 'email', 'setor', 'cargo', 'matricula', 'telefone', 'dataAdmissao',
+          'observacoes', 'anotacoesPessoais', 'fotoPath', 'role', 'status', 'permissions', 'createdAt', 'updatedAt'
+        ])
+        && validString(data.nome, 1, 120)
+        && validEmail(data.email)
+        && validString(data.setor, 0, 80)
+        && validString(data.cargo, 0, 80)
+        && validString(data.matricula, 0, 40)
+        && validString(data.telefone, 0, 30)
+        && validDateString(data.dataAdmissao)
+        && validString(data.observacoes, 0, 500)
+        && (!('anotacoesPessoais' in data) || validString(data.anotacoesPessoais, 0, 1000))
+        && (!('fotoPath' in data) || validString(data.fotoPath, 0, 150))
+        && data.role in ['funcionario', 'chefe']
+        && data.status in ['pendente', 'aprovado', 'recusado', 'bloqueado']
+        && isValidPermissions(data.permissions)
+        && data.createdAt is timestamp
+        && isRecent(data.updatedAt);
+    }
+
+    function statusUsuarioPermitido(oldStatus, newStatus) {
+      return oldStatus == newStatus
+        || (oldStatus == 'pendente' && newStatus in ['aprovado', 'recusado'])
+        || (oldStatus == 'aprovado' && newStatus == 'bloqueado')
+        || (oldStatus == 'bloqueado' && newStatus == 'aprovado');
+    }
+
+    function isValidFood(data) {
+      return hasRequiredFields(data, [
+          'nome', 'categoria', 'unidade', 'estoqueMinimo', 'ativo',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+        && hasOnlyAllowedFields(data, [
+          'nome', 'categoria', 'unidade', 'estoqueMinimo', 'ativo',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+        && validString(data.nome, 1, 120)
+        && validString(data.categoria, 1, 80)
+        && validString(data.unidade, 1, 12)
+        && data.estoqueMinimo is number
+        && data.estoqueMinimo >= 0 && data.estoqueMinimo <= 1000000000
+        && data.ativo is bool
+        && data.createdAt is timestamp
+        && isRecent(data.updatedAt)
+        && validUid(data.createdBy)
+        && validUid(data.updatedBy);
+    }
+
+    function isValidLot(data) {
+      return hasRequiredFields(data, [
+          'alimentoId', 'lote', 'validade', 'dataFabricacao', 'quantidade', 'fornecedor', 'dataEntrada',
+          'createdAt', 'updatedAt', 'createdBy'
+        ])
+        && hasOnlyAllowedFields(data, [
+          'alimentoId', 'lote', 'validade', 'dataFabricacao', 'quantidade', 'fornecedor', 'dataEntrada',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy', 'ultimaMovimentacaoId',
+          'notaId', 'recebimentoId', 'conferenciaItemIndice'
+        ])
+        && validDocumentId(data.alimentoId)
+        && validString(data.lote, 0, 80)
+        && validDateString(data.validade)
+        && (!('dataFabricacao' in data) || validDateString(data.dataFabricacao))
+        && data.quantidade is number && data.quantidade >= 0 && data.quantidade <= 1000000000
+        && validString(data.fornecedor, 0, 120)
+        && validDateString(data.dataEntrada)
+        && data.createdAt is timestamp
+        && isRecent(data.updatedAt)
+        && validUid(data.createdBy)
+        && (!('updatedBy' in data) || validUid(data.updatedBy))
+        && (!('ultimaMovimentacaoId' in data) || data.ultimaMovimentacaoId == '' || validDocumentId(data.ultimaMovimentacaoId))
+        && ((!('notaId' in data) && !('recebimentoId' in data) && !('conferenciaItemIndice' in data))
+          || ('notaId' in data && validDocumentId(data.notaId)
+            && 'recebimentoId' in data && validDocumentId(data.recebimentoId)
+            && 'conferenciaItemIndice' in data && data.conferenciaItemIndice is int
+            && data.conferenciaItemIndice >= 0 && data.conferenciaItemIndice < 200));
+    }
+
+    function isValidNotaEntrada(data) {
+      return hasRequiredFields(data, [
+          'numeroNota', 'fornecedor', 'dataNota', 'observacao',
+          'itens', 'conferenciasCount', 'ultimaConferenciaId', 'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+        && hasOnlyAllowedFields(data, [
+          'numeroNota', 'fornecedor', 'dataNota', 'observacao', 'observacaoFechamento',
+          'itens', 'conferenciasCount', 'ultimaConferenciaId', 'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+        && validString(data.numeroNota, 0, 80)
+        && validString(data.fornecedor, 0, 120)
+        && (data.dataNota == '' || validDateString(data.dataNota))
+        && validString(data.observacao, 0, 500)
+        && (!('observacaoFechamento' in data) || validString(data.observacaoFechamento, 0, 300))
+        && data.itens is list && data.itens.size() <= 200
+        && data.conferenciasCount is int && data.conferenciasCount >= 0
+        && (data.ultimaConferenciaId == '' || validDocumentId(data.ultimaConferenciaId))
+        && data.status in ['aguardando', 'parcial', 'concluida']
+        && data.createdAt is timestamp
+        && isRecent(data.updatedAt)
+        && validUid(data.createdBy)
+        && validUid(data.updatedBy);
+    }
+
+    function isValidInitialMovement(data) {
+      return ('origem' in data)
+        && !('quantidadeInformada' in data)
+        && data.origem == 'saldo inicial'
+        && data.tipo == 'entrada'
+        && data.quantidade > 0
+        && data.quantidadeAntes == 0
+        && data.quantidadeDepois == data.quantidade;
+    }
+
+    function isValidRegularMovement(data) {
+      return !('origem' in data)
+        && ('quantidadeInformada' in data)
+        && ((data.tipo == 'entrada'
+            && data.quantidadeInformada > 0
+            && data.quantidade == data.quantidadeInformada
+            && data.quantidadeDepois == data.quantidadeAntes + data.quantidade)
+          || (data.tipo == 'saida'
+            && data.quantidadeInformada > 0
+            && data.quantidade == data.quantidadeInformada
+            && data.quantidadeAntes >= data.quantidade
+            && data.quantidadeDepois == data.quantidadeAntes - data.quantidade)
+          || (data.tipo == 'ajuste'
+            && data.quantidadeInformada >= 0
+            && data.quantidadeDepois == data.quantidadeInformada
+            && ((data.quantidadeDepois >= data.quantidadeAntes
+                && data.quantidade == data.quantidadeDepois - data.quantidadeAntes)
+              || (data.quantidadeAntes > data.quantidadeDepois
+                && data.quantidade == data.quantidadeAntes - data.quantidadeDepois))));
+    }
+
+    function isValidMovement(data) {
+      return hasRequiredFields(data, [
+          'loteId', 'alimentoId', 'tipo', 'quantidade', 'quantidadeAntes',
+          'quantidadeDepois', 'observacao', 'responsavelUid', 'responsavelNome', 'createdAt'
+        ])
+        && hasOnlyAllowedFields(data, [
+          'loteId', 'alimentoId', 'tipo', 'origem', 'quantidade', 'quantidadeInformada',
+          'quantidadeAntes', 'quantidadeDepois', 'observacao', 'responsavelUid',
+          'responsavelNome', 'createdAt'
+          , 'updatedAt', 'updatedBy', 'notaId', 'recebimentoId', 'conferenciaItemIndice'
+        ])
+        && validDocumentId(data.loteId)
+        && validDocumentId(data.alimentoId)
+        && data.tipo in ['entrada', 'saida', 'ajuste']
+        && data.quantidade is number && data.quantidade >= 0 && data.quantidade <= 1000000000
+        && data.quantidadeAntes is number && data.quantidadeAntes >= 0 && data.quantidadeAntes <= 1000000000
+        && data.quantidadeDepois is number && data.quantidadeDepois >= 0 && data.quantidadeDepois <= 1000000000
+        && (!('quantidadeInformada' in data)
+          || (data.quantidadeInformada is number && data.quantidadeInformada >= 0 && data.quantidadeInformada <= 1000000000))
+        && (!('origem' in data) || data.origem == 'saldo inicial')
+        && validString(data.observacao, 0, 300)
+        && validUid(data.responsavelUid)
+        && validString(data.responsavelNome, 1, 120)
+        && data.createdAt is timestamp
+        && (!('updatedAt' in data) || (data.updatedAt is timestamp && data.updatedAt == request.time))
+        && (!('updatedBy' in data) || validUid(data.updatedBy))
+        && ((!('notaId' in data) && !('recebimentoId' in data) && !('conferenciaItemIndice' in data))
+          || ('notaId' in data && validDocumentId(data.notaId)
+            && 'recebimentoId' in data && validDocumentId(data.recebimentoId)
+            && 'conferenciaItemIndice' in data && data.conferenciaItemIndice is int
+            && data.conferenciaItemIndice >= 0 && data.conferenciaItemIndice < 200))
+        && (isValidInitialMovement(data) || isValidRegularMovement(data));
+    }
+
+    function isValidCatalogEntry(data, maxNameLength) {
+      return hasRequiredFields(data, ['nome', 'createdAt', 'createdBy'])
+        && hasOnlyAllowedFields(data, ['nome', 'createdAt', 'createdBy', 'defaultId', 'ativa'])
+        && validString(data.nome, 1, maxNameLength)
+        && data.createdAt is timestamp
+        && validUid(data.createdBy)
+        && ((!('defaultId' in data) && !('ativa' in data))
+          || ('defaultId' in data && 'ativa' in data
+            && validString(data.defaultId, 1, 100)
+            && data.defaultId.matches('^[a-z0-9-]{1,100}$')
+            && data.ativa is bool));
+    }
+
+    function isDefaultCatalogOverride(data, documentId, allowedDefaultIds) {
+      return data.defaultId in allowedDefaultIds
+        && documentId == '__default__' + data.defaultId
+        && data.ativa is bool;
+    }
+
+    function conferenceItemMatches(data, quantity) {
+      let notePath = /databases/$(database)/documents/notasEntrada/$(data.notaId);
+      let receiptPath = /databases/$(database)/documents/recebimentos/$(data.recebimentoId);
+      let note = getAfter(notePath).data;
+      let receipt = getAfter(receiptPath).data;
+      let receiptItems = receipt.itens;
+      return 'notaId' in data
+        && 'recebimentoId' in data
+        && 'conferenciaItemIndice' in data
+        && existsAfter(notePath)
+        && existsAfter(receiptPath)
+        && note.ultimaConferenciaId == data.recebimentoId
+        && receipt.notaId == data.notaId
+        && receiptItems is list
+        && data.conferenciaItemIndice is int
+        && data.conferenciaItemIndice >= 0
+        && data.conferenciaItemIndice < receiptItems.size()
+        && receiptItems[data.conferenciaItemIndice].itemIndice == data.conferenciaItemIndice
+        && receiptItems[data.conferenciaItemIndice].alimentoId == data.alimentoId
+        && receiptItems[data.conferenciaItemIndice].quantidadeAceita == quantity
+        && receiptItems[data.conferenciaItemIndice].quantidadeAceita > 0
+        && receiptItems[data.conferenciaItemIndice].quantidadeAceita
+          <= receiptItems[data.conferenciaItemIndice].quantidadeRecebida;
+    }
+
+    function movementAfterMatchesLot(data, lotId) {
+      let movementPath = /databases/$(database)/documents/movimentacoes/$(data.ultimaMovimentacaoId);
+      return 'ultimaMovimentacaoId' in data
+        && data.ultimaMovimentacaoId is string
+        && validDocumentId(data.ultimaMovimentacaoId)
+        && existsAfter(movementPath)
+        && getAfter(movementPath).data.loteId == lotId
+        && getAfter(movementPath).data.alimentoId == data.alimentoId
+        && getAfter(movementPath).data.quantidadeDepois == data.quantidade
+        && getAfter(movementPath).data.responsavelUid == request.auth.uid;
+    }
+
+    function lotMovementDeletionMatches(data, lotId) {
+      return 'ultimaMovimentacaoId' in resource.data
+        && validDocumentId(resource.data.ultimaMovimentacaoId)
+        && !existsAfter(/databases/$(database)/documents/movimentacoes/$(resource.data.ultimaMovimentacaoId))
+        && get(/databases/$(database)/documents/movimentacoes/$(resource.data.ultimaMovimentacaoId)).data.loteId == lotId
+        && data.quantidade == get(/databases/$(database)/documents/movimentacoes/$(resource.data.ultimaMovimentacaoId)).data.quantidadeAntes
+        && (data.ultimaMovimentacaoId == ''
+          || (validDocumentId(data.ultimaMovimentacaoId)
+            && existsAfter(/databases/$(database)/documents/movimentacoes/$(data.ultimaMovimentacaoId))
+            && getAfter(/databases/$(database)/documents/movimentacoes/$(data.ultimaMovimentacaoId)).data.loteId == lotId
+            && getAfter(/databases/$(database)/documents/movimentacoes/$(data.ultimaMovimentacaoId)).data.quantidadeDepois == data.quantidade));
+    }
+
+    function movementMatchesLot(data, movementId) {
+      let lotPath = /databases/$(database)/documents/lotes/$(data.loteId);
+      let lot = getAfter(lotPath).data;
+      return existsAfter(lotPath)
+        && lot.alimentoId == data.alimentoId
+        && lot.quantidade == data.quantidadeDepois
+        && lot.ultimaMovimentacaoId == movementId
+        && ((('origem' in data)
+            && lot.createdBy == request.auth.uid
+            && lot.createdAt == request.time)
+          || (!('origem' in data)
+            && lot.updatedBy == request.auth.uid
+            && lot.updatedAt == request.time))
+        && (!('notaId' in data)
+          || (data.tipo == 'entrada'
+            && data.quantidadeAntes == 0
+            && data.quantidadeInformada == data.quantidade
+            && data.quantidadeDepois == data.quantidade
+            && conferenceItemMatches(data, data.quantidade)
+            && lot.notaId == data.notaId
+            && lot.recebimentoId == data.recebimentoId
+            && lot.conferenciaItemIndice == data.conferenciaItemIndice));
+    }
+
+    function initialMovementMatchesLot(data, lotId) {
+      let movementPath = /databases/$(database)/documents/movimentacoes/$(data.ultimaMovimentacaoId);
+      return movementAfterMatchesLot(data, lotId)
+        && isValidMovement(getAfter(movementPath).data)
+        && isValidInitialMovement(getAfter(movementPath).data)
+        && getAfter(movementPath).data.createdAt == request.time;
+    }
+
+    function conferenceMovementMatchesLot(data, lotId) {
+      let movementPath = /databases/$(database)/documents/movimentacoes/$(data.ultimaMovimentacaoId);
+      let movement = getAfter(movementPath).data;
+      return existsAfter(movementPath)
+        && movement.loteId == lotId
+        && movement.alimentoId == data.alimentoId
+        && movement.tipo == 'entrada'
+        && movement.quantidade == data.quantidade
+        && movement.quantidadeAntes == 0
+        && movement.quantidadeInformada == data.quantidade
+        && movement.quantidadeDepois == data.quantidade
+        && movement.responsavelUid == request.auth.uid
+        && !('origem' in movement)
+        && movement.notaId == data.notaId
+        && movement.recebimentoId == data.recebimentoId
+        && movement.conferenciaItemIndice == data.conferenciaItemIndice
+        && movement.createdAt == request.time;
+    }
+
+    function movimentoPodeSerCriado(data) {
+      return (('origem' in data) && temPermissao('estoque_lote_create'))
+        || (('notaId' in data) && data.tipo == 'entrada'
+          && data.quantidadeAntes == 0
+          && data.quantidadeInformada == data.quantidade
+          && data.quantidadeDepois == data.quantidade
+          && temPermissao('recebimentos_view'))
+        || (!('origem' in data) && !('notaId' in data)
+          && data.tipo == 'saida' && temPermissao('movimentacoes_create'))
+        || (!('origem' in data) && !('notaId' in data)
+          && data.tipo == 'ajuste' && temPermissao('estoque_ajustar'));
+    }
+
+    // ---------------------------------------------------------------
+    // Perfis: qualquer conta autenticada pode criar apenas o próprio perfil limitado.
+    // Os dados pessoais só podem ser lidos pelo próprio usuário ou pelo Gestor.
+    // ---------------------------------------------------------------
+    match /usuarios/{uid} {
+      allow get: if isDocOwner(uid) || chefe();
+      allow list: if chefe();
+
+      allow create: if isAuthenticated()
+        && isOwner(uid)
+        && uidUnchanged()
+        && isValidUser(request.resource.data)
+        && request.resource.data.role == 'funcionario'
+        && request.resource.data.status == 'pendente'
+        && request.resource.data.email == request.auth.token.email
+        && semPermissoes(request.resource.data.permissions)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      // Somente um Gestor existente pode alterar perfis, aprovar acessos ou permissões.
+      allow update: if isValidUser(request.resource.data)
+        && uidNotModified()
+        && request.resource.data.email == resource.data.email
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time
+        && statusUsuarioPermitido(resource.data.status, request.resource.data.status)
+        && (chefe() || (isOwner(uid)
+          && resource.data.status == 'aprovado'
+          && (!('fotoPath' in request.resource.data) || request.resource.data.fotoPath == '' || request.resource.data.fotoPath == 'perfis/' + uid + '/foto')
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['anotacoesPessoais', 'fotoPath', 'updatedAt'])));
+
+      allow delete: if chefe();
+    }
+
+    match /alimentos/{id} {
+      allow read: if temPermissao('alimentos_view') || temPermissao('estoque_view')
+        || temPermissao('movimentacoes_view') || temPermissao('relatorios_view')
+        || temPermissao('dashboard_view') || temPermissao('recebimentos_view')
+        || temPermissao('recebimentos_create');
+
+      allow create: if temPermissao('alimentos_create')
+        && isValidFood(request.resource.data)
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if temPermissao('alimentos_edit')
+        && isValidFood(request.resource.data)
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.createdAt == resource.data.createdAt;
+
+      allow delete: if temPermissao('alimentos_delete');
+    }
+
+    match /lotes/{id} {
+      allow read: if temPermissao('alimentos_view') || temPermissao('estoque_view')
+        || temPermissao('movimentacoes_view') || temPermissao('relatorios_view')
+        || temPermissao('dashboard_view') || temPermissao('recebimentos_view');
+
+      allow create: if isValidLot(request.resource.data)
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && exists(/databases/$(database)/documents/alimentos/$(request.resource.data.alimentoId))
+        && (
+          (request.resource.data.quantidade == 0
+            && temPermissao('estoque_lote_create')
+            && !('notaId' in request.resource.data)
+            && !('ultimaMovimentacaoId' in request.resource.data))
+          || (request.resource.data.quantidade > 0
+            && !('notaId' in request.resource.data)
+            && temPermissao('estoque_lote_create')
+            && initialMovementMatchesLot(request.resource.data, id))
+          || (request.resource.data.quantidade > 0
+            && 'notaId' in request.resource.data
+            && temPermissao('recebimentos_view')
+            && conferenceMovementMatchesLot(request.resource.data, id))
+        );
+
+      allow update: if isValidLot(request.resource.data)
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.alimentoId == resource.data.alimentoId
+        && (
+          (temPermissao('estoque_lote_edit')
+            && request.resource.data.quantidade == resource.data.quantidade
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'lote', 'validade', 'dataFabricacao', 'dataEntrada', 'fornecedor', 'updatedAt', 'updatedBy'
+            ]))
+          || ((temPermissao('movimentacoes_create') || temPermissao('estoque_ajustar') || temPermissao('movimentacoes_edit'))
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'quantidade', 'ultimaMovimentacaoId', 'updatedAt', 'updatedBy'
+            ])
+            && movementAfterMatchesLot(request.resource.data, id))
+          || (temPermissao('movimentacoes_delete')
+            && lotMovementDeletionMatches(request.resource.data, id)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'quantidade', 'ultimaMovimentacaoId', 'updatedAt', 'updatedBy'
+            ])
+          )
+        );
+
+      allow delete: if chefe();
+    }
+
+    match /movimentacoes/{id} {
+      allow read: if temPermissao('movimentacoes_view') || temPermissao('relatorios_view');
+
+      allow create: if movimentoPodeSerCriado(request.resource.data)
+        && isValidMovement(request.resource.data)
+        && request.resource.data.responsavelUid == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && movementMatchesLot(request.resource.data, id);
+
+      allow update: if temPermissao('movimentacoes_edit')
+        && isValidMovement(request.resource.data)
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.loteId == resource.data.loteId
+        && request.resource.data.alimentoId == resource.data.alimentoId
+        && request.resource.data.tipo == resource.data.tipo
+        && request.resource.data.quantidadeAntes == resource.data.quantidadeAntes
+        && request.resource.data.createdAt == resource.data.createdAt
+        && !('origem' in resource.data)
+        && !('notaId' in resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['quantidade', 'quantidadeInformada', 'quantidadeDepois', 'observacao', 'updatedAt', 'updatedBy'])
+        && movementMatchesLot(request.resource.data, id);
+      allow delete: if temPermissao('movimentacoes_delete')
+        && !('origem' in resource.data)
+        && !('notaId' in resource.data)
+        && get(/databases/$(database)/documents/lotes/$(resource.data.loteId)).data.get('ultimaMovimentacaoId', '') == id
+        && existsAfter(/databases/$(database)/documents/lotes/$(resource.data.loteId))
+        && getAfter(/databases/$(database)/documents/lotes/$(resource.data.loteId)).data.quantidade == resource.data.quantidadeAntes
+        && getAfter(/databases/$(database)/documents/lotes/$(resource.data.loteId)).data.updatedBy == request.auth.uid
+        && getAfter(/databases/$(database)/documents/lotes/$(resource.data.loteId)).data.updatedAt == request.time;
+    }
+
+    match /notasEntrada/{id} {
+      allow read: if temPermissao('recebimentos_view');
+
+      allow create: if temPermissao('recebimentos_create')
+        && isValidNotaEntrada(request.resource.data)
+        && request.resource.data.status == 'aguardando'
+        && request.resource.data.conferenciasCount == 0
+        && request.resource.data.ultimaConferenciaId == ''
+        && request.resource.data.observacaoFechamento == ''
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if (temPermissao('recebimentos_conferir') || temPermissao('recebimentos_encerrar'))
+        && resource.data.status != 'concluida'
+        && isValidNotaEntrada(request.resource.data)
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.numeroNota == resource.data.numeroNota
+        && request.resource.data.fornecedor == resource.data.fornecedor
+        && request.resource.data.dataNota == resource.data.dataNota
+        && request.resource.data.observacao == resource.data.observacao
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'itens', 'conferenciasCount', 'ultimaConferenciaId', 'status', 'observacaoFechamento', 'updatedAt', 'updatedBy'
+        ])
+        && (
+          (temPermissao('recebimentos_conferir')
+            && request.resource.data.conferenciasCount == resource.data.get('conferenciasCount', 0) + 1
+            && request.resource.data.itens.size() == resource.data.itens.size()
+            && (request.resource.data.get('observacaoFechamento', '') == resource.data.get('observacaoFechamento', '')
+              || (request.resource.data.get('observacaoFechamento', '') == ''
+                && resource.data.get('observacaoFechamento', '') == null))
+            && validDocumentId(request.resource.data.ultimaConferenciaId)
+            && existsAfter(/databases/$(database)/documents/recebimentos/$(request.resource.data.ultimaConferenciaId))
+            && getAfter(/databases/$(database)/documents/recebimentos/$(request.resource.data.ultimaConferenciaId)).data.notaId == id)
+          || (temPermissao('recebimentos_encerrar')
+            && request.resource.data.status == 'concluida'
+            && request.resource.data.conferenciasCount == resource.data.conferenciasCount
+            && request.resource.data.ultimaConferenciaId == resource.data.ultimaConferenciaId
+            && request.resource.data.itens == resource.data.itens
+            && validString(request.resource.data.observacaoFechamento, 1, 300))
+        );
+
+      allow delete: if false;
+    }
+
+    match /recebimentos/{id} {
+      allow read: if temPermissao('recebimentos_view');
+
+      allow create: if temPermissao('recebimentos_view')
+        && hasRequiredFields(request.resource.data, [
+          'notaId', 'dataHora', 'responsavelUid', 'responsavelNome', 'observacao', 'itens', 'createdAt'
+        ])
+        && hasOnlyAllowedFields(request.resource.data, [
+          'notaId', 'dataHora', 'responsavelUid', 'responsavelNome', 'observacao', 'itens', 'createdAt'
+        ])
+        && validDocumentId(request.resource.data.notaId)
+        && request.resource.data.dataHora is string
+        && validUid(request.resource.data.responsavelUid)
+        && validString(request.resource.data.responsavelNome, 1, 120)
+        && request.resource.data.responsavelUid == request.auth.uid
+        && validString(request.resource.data.observacao, 0, 300)
+        && request.resource.data.itens is list
+        && request.resource.data.itens.size() > 0
+        && request.resource.data.itens.size() <= 200
+        && request.resource.data.createdAt == request.time
+        && exists(/databases/$(database)/documents/notasEntrada/$(request.resource.data.notaId))
+        && getAfter(/databases/$(database)/documents/notasEntrada/$(request.resource.data.notaId)).data.ultimaConferenciaId == id
+        && getAfter(/databases/$(database)/documents/notasEntrada/$(request.resource.data.notaId)).data.conferenciasCount
+          == get(/databases/$(database)/documents/notasEntrada/$(request.resource.data.notaId)).data.get('conferenciasCount', 0) + 1;
+
+      allow update, delete: if false;
+    }
+
+    match /categorias/{id} {
+      allow read: if temPermissao('catalogos_view');
+      allow create: if (temPermissao('catalogos_create')
+          && !('defaultId' in request.resource.data)
+          && isValidCatalogEntry(request.resource.data, 80)
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt == request.time)
+        || (temPermissao('catalogos_create')
+          && isValidCatalogEntry(request.resource.data, 80)
+          && isDefaultCatalogOverride(request.resource.data, id, [
+            'cereais-e-graos', 'carnes-e-aves', 'peixes-e-frutos-do-mar', 'laticinios',
+            'hortifruti', 'congelados', 'enlatados-e-conservas', 'temperos-e-condimentos',
+            'bebidas', 'outros'
+          ])
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt == request.time);
+      allow update: if temPermissao('catalogos_edit') && isValidCatalogEntry(request.resource.data, 80)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nome', 'ativa'])
+        && ((!('defaultId' in resource.data)
+            && !('defaultId' in request.resource.data)
+            && !('ativa' in resource.data)
+            && !('ativa' in request.resource.data))
+          || ('defaultId' in resource.data
+            && 'defaultId' in request.resource.data
+            && request.resource.data.defaultId == resource.data.defaultId
+            && 'ativa' in request.resource.data));
+      allow delete: if temPermissao('catalogos_delete') && !('defaultId' in resource.data);
+    }
+
+    match /unidades/{id} {
+      allow read: if temPermissao('catalogos_view');
+      allow create: if (temPermissao('catalogos_create')
+          && !('defaultId' in request.resource.data)
+          && isValidCatalogEntry(request.resource.data, 12)
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt == request.time)
+        || (temPermissao('catalogos_create')
+          && isValidCatalogEntry(request.resource.data, 12)
+          && isDefaultCatalogOverride(request.resource.data, id, [
+            'kg', 'g', 'l', 'ml', 'un', 'cx', 'pct', 'fardo', 'lata', 'dz'
+          ])
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt == request.time);
+      allow update: if temPermissao('catalogos_edit') && isValidCatalogEntry(request.resource.data, 12)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nome', 'ativa'])
+        && ((!('defaultId' in resource.data)
+            && !('defaultId' in request.resource.data)
+            && !('ativa' in resource.data)
+            && !('ativa' in request.resource.data))
+          || ('defaultId' in resource.data
+            && 'defaultId' in request.resource.data
+            && request.resource.data.defaultId == resource.data.defaultId
+            && 'ativa' in request.resource.data));
+      allow delete: if temPermissao('catalogos_delete') && !('defaultId' in resource.data);
+    }
+
+    match /desenvolvedores/{id} {
+      allow read: if chefe();
+      allow create: if chefe()
+        && hasRequiredFields(request.resource.data, ['nome','funcao','email','observacao','createdAt','createdBy'])
+        && hasOnlyAllowedFields(request.resource.data, ['nome','funcao','email','observacao','createdAt','createdBy'])
+        && validString(request.resource.data.nome,1,100)
+        && validString(request.resource.data.funcao,1,100)
+        && validString(request.resource.data.email,0,160)
+        && validString(request.resource.data.observacao,0,300)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.createdBy == request.auth.uid;
+      allow update: if chefe()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nome','funcao','email','observacao'])
+        && validString(request.resource.data.nome,1,100)
+        && validString(request.resource.data.funcao,1,100)
+        && validString(request.resource.data.email,0,160)
+        && validString(request.resource.data.observacao,0,300);
+      allow delete: if chefe();
+    }
+
+    function podeLerAnotacao(data) {
+      return aprovado() && (
+        (data.tipo == 'perfil' && data.alvoId == request.auth.uid)
+        || (data.tipo == 'alimento' && (temPermissao('alimentos_view') || temPermissao('estoque_view') || temPermissao('movimentacoes_view') || temPermissao('relatorios_view') || temPermissao('dashboard_view')))
+        || (data.tipo == 'lote' && (temPermissao('alimentos_view') || temPermissao('estoque_view') || temPermissao('movimentacoes_view') || temPermissao('relatorios_view') || temPermissao('dashboard_view')))
+      );
+    }
+
+    function podeEscreverAnotacao(data) {
+      return aprovado() && (
+        (data.tipo == 'perfil' && data.alvoId == request.auth.uid)
+        || (data.tipo == 'alimento' && temPermissao('alimentos_edit'))
+        || (data.tipo == 'lote' && temPermissao('estoque_lote_edit'))
+      );
+    }
+
+    function podeCriarAnotacao(data) {
+      return podeEscreverAnotacao(data) && data.createdBy == request.auth.uid;
+    }
+
+    function anotacaoValida(data, id) {
+      return hasRequiredFields(data, ['tipo', 'alvoId', 'texto', 'fotoPath', 'fotoType', 'createdBy', 'createdByNome', 'createdAt'])
+        && hasOnlyAllowedFields(data, ['tipo', 'alvoId', 'texto', 'fotoPath', 'fotoType', 'createdBy', 'createdByNome', 'createdAt'])
+        && data.tipo in ['perfil', 'alimento', 'lote']
+        && validDocumentId(data.alvoId)
+        && validString(data.texto, 0, 1000)
+        && validString(data.fotoPath, 0, 150)
+        && validString(data.fotoType, 0, 40)
+        && (data.fotoPath == ''
+          ? data.fotoType == ''
+          : data.fotoPath == 'anotacoes/' + id + '/foto' && data.fotoType in ['image/jpeg', 'image/png', 'image/webp'])
+        && (data.texto.size() > 0 || data.fotoPath != '')
+        && validUid(data.createdBy)
+        && validString(data.createdByNome, 1, 120)
+        && data.createdAt == request.time
+        && (data.tipo != 'alimento' || exists(/databases/$(database)/documents/alimentos/$(data.alvoId)))
+        && (data.tipo != 'lote' || exists(/databases/$(database)/documents/lotes/$(data.alvoId)));
+    }
+
+    match /anotacoes/{id} {
+      allow get, list: if podeLerAnotacao(resource.data);
+      allow create: if podeCriarAnotacao(request.resource.data) && anotacaoValida(request.resource.data, id);
+      allow update: if false;
+      allow delete: if podeEscreverAnotacao(resource.data)
+        && (resource.data.createdBy == request.auth.uid || chefe());
+    }
+
+    // Negação padrão: nenhuma outra coleção ou subcoleção é acessível pelo cliente.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
+

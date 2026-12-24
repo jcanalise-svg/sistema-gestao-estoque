@@ -1,0 +1,8 @@
+{
+  "name": "gestao-estoque-uan",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "node scripts/check.js"
+  }
+}

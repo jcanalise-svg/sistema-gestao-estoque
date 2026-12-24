@@ -1,0 +1,21 @@
+# Dependências
+**/node_modules/
+
+# Arquivos de ambiente
+**/.env
+**/.env.*
+!**/.env.example
+
+# Firebase
+gestao-estoque-uan - CETEP/.firebase/
+
+# Credenciais privadas
+**/*serviceAccount*.json
+**/*-adminsdk-*.json
+**/*.pem
+**/*.key
+
+# Arquivos temporários
+.DS_Store
+*.log
+

@@ -1,0 +1,149 @@
+import { CHAVES_PERMISSOES, PERMISSOES_PADRAO, PERFIL, STATUS_USUARIO } from "../config.js";
+
+export const GRUPOS_PERMISSOES = Object.freeze([
+  {
+    titulo: "Visão geral",
+    itens: [["dashboard_view", "Abrir a visão geral"]]
+  },
+  {
+    titulo: "Alimentos",
+    itens: [
+      ["alimentos_view", "Consultar alimentos"],
+      ["alimentos_create", "Cadastrar alimentos"],
+      ["alimentos_edit", "Editar alimentos"],
+      ["alimentos_delete", "Excluir alimentos e limpar cadastros"]
+    ]
+  },
+  {
+    titulo: "Estoque por lote",
+    itens: [
+      ["estoque_view", "Consultar lotes, saldos e alertas de validade"],
+      ["estoque_lote_create", "Cadastrar lote e saldo inicial"],
+      ["estoque_lote_edit", "Editar dados do lote"],
+      ["estoque_ajustar", "Ajustar saldo do lote"]
+    ]
+  },
+  {
+    titulo: "Conferência de recebimento",
+    itens: [
+      ["recebimentos_view", "Acessar a tela e conferir produtos/notas"],
+      ["recebimentos_create", "Registrar notas de entrada"],
+      ["recebimentos_conferir", "Conferir entrega (incluído com acesso à tela)"],
+      ["recebimentos_encerrar", "Encerrar notas e registrar o motivo"]
+    ]
+  },
+  {
+    titulo: "Movimentações",
+    itens: [
+      ["movimentacoes_view", "Consultar o histórico"],
+      ["movimentacoes_create", "Registrar saídas e movimentações"],
+      ["movimentacoes_edit", "Alterar movimentação e recalcular saldo"],
+      ["movimentacoes_delete", "Excluir a última movimentação do lote"],
+      ["movimentacoes_export", "Exportar movimentações para CSV"]
+    ]
+  },
+  {
+    titulo: "Categorias e unidades",
+    itens: [
+      ["catalogos_view", "Consultar categorias e unidades"],
+      ["catalogos_create", "Cadastrar categorias e unidades"],
+      ["catalogos_edit", "Alterar categorias e unidades"],
+      ["catalogos_delete", "Excluir categorias e unidades sem uso"]
+    ]
+  },
+  {
+    titulo: "Relatórios",
+    itens: [
+      ["relatorios_view", "Consultar relatórios"],
+      ["relatorios_export", "Imprimir e exportar relatórios"]
+    ]
+  }
+]);
+
+const PERMISSOES_NUTRICIONISTA_LEGADO = new Set(CHAVES_PERMISSOES);
+
+export const PERMISSOES_TELAS = Object.freeze({
+  "visao-geral": "dashboard_view",
+  alimentos: "alimentos_view",
+  "estoque-por-lote": "estoque_view",
+  "conferencia-recebimento": "recebimentos_view",
+  movimentacoes: "movimentacoes_view",
+  cadastros: "catalogos_view",
+  relatorios: "relatorios_view"
+});
+
+export function permissoesPadraoPorCargo(cargo) {
+  const permissoes = { ...PERMISSOES_PADRAO };
+  if (cargo === "Gestor" || cargo === "Nutricionista") {
+    return Object.fromEntries(CHAVES_PERMISSOES.map((chave) => [chave, true]));
+  }
+  if (cargo === "Estoquista") {
+    ["estoque_view", "recebimentos_view", "recebimentos_create", "recebimentos_conferir", "recebimentos_encerrar"]
+      .forEach((chave) => { permissoes[chave] = true; });
+  }
+  return permissoes;
+}
+
+export function permissoesEfetivas(perfil) {
+  if (perfil?.role === PERFIL.chefe) {
+    return Object.fromEntries(CHAVES_PERMISSOES.map((chave) => [chave, true]));
+  }
+  const permissoes = perfil?.permissions || {};
+  if (CHAVES_PERMISSOES.some((chave) => Object.prototype.hasOwnProperty.call(permissoes, chave))) {
+    return permissoesConferenciaVinculada({
+      ...PERMISSOES_PADRAO,
+      ...Object.fromEntries(CHAVES_PERMISSOES.map((chave) => [chave, permissoes[chave] === true]))
+    });
+  }
+  if (perfil?.cargo === "Nutricionista") return permissoesPadraoPorCargo("Nutricionista");
+  return permissoesConferenciaVinculada(
+    Object.fromEntries(CHAVES_PERMISSOES.map((chave) => [chave, legadoTemPermissao(permissoes, chave)]))
+  );
+}
+
+export function temPermissao(perfil, chave) {
+  if (perfil?.role === PERFIL.chefe) return true;
+  if (perfil?.status !== STATUS_USUARIO.aprovado) return false;
+  if (chave === "recebimentos_conferir" && temPermissao(perfil, "recebimentos_view")) return true;
+  const permissoes = perfil.permissions || {};
+  if (Object.prototype.hasOwnProperty.call(permissoes, chave)) return permissoes[chave] === true;
+  if (CHAVES_PERMISSOES.some((nome) => Object.prototype.hasOwnProperty.call(permissoes, nome))) return false;
+  if (perfil.cargo === "Nutricionista" && PERMISSOES_NUTRICIONISTA_LEGADO.has(chave)) return true;
+  return legadoTemPermissao(permissoes, chave);
+}
+
+function permissoesConferenciaVinculada(permissoes) {
+  return { ...permissoes, recebimentos_conferir: permissoes.recebimentos_view === true };
+}
+
+export function podeGerenciarCatalogos(perfil) {
+  return perfil?.role === PERFIL.chefe
+    || temPermissao(perfil, "catalogos_view")
+    || temPermissao(perfil, "catalogos_create")
+    || temPermissao(perfil, "catalogos_edit")
+    || temPermissao(perfil, "catalogos_delete");
+}
+
+export function podeAdministrarEquipe(perfil) {
+  return perfil?.role === PERFIL.chefe;
+}
+
+function legadoTemPermissao(permissoes, chave) {
+  const alimentos = permissoes.alimentos === true;
+  const estoque = permissoes.estoque === true;
+  const movimentos = permissoes.movimentacoes === true;
+  const relatorios = permissoes.relatorios === true;
+  const estoqueComMovimentos = estoque && movimentos;
+  const acessoAlimentos = ["alimentos_view", "alimentos_create", "alimentos_edit"].includes(chave) && alimentos;
+  const acessoEstoque = chave === "estoque_view" && estoque;
+  const acessoEntradaAntiga = ["estoque_lote_create", "estoque_lote_edit", "estoque_ajustar", "recebimentos_view", "recebimentos_create", "recebimentos_conferir", "recebimentos_encerrar"].includes(chave) && estoqueComMovimentos;
+  const acessoMovimentacoes = chave === "movimentacoes_view" && movimentos;
+  const criarMovimentacoes = chave === "movimentacoes_create" && estoqueComMovimentos;
+  const exportarMovimentacoes = chave === "movimentacoes_export" && movimentos;
+  const acessoRelatorios = ["relatorios_view", "relatorios_export"].includes(chave) && relatorios;
+  const visaoGeral = chave === "dashboard_view" && alimentos && estoque;
+  const leituraAlimentos = ["alimentos_view", "estoque_view", "recebimentos_view", "movimentacoes_view", "relatorios_view"].includes(chave)
+    && (alimentos || estoque || movimentos || relatorios);
+  return acessoAlimentos || acessoEstoque || acessoEntradaAntiga || acessoMovimentacoes
+    || criarMovimentacoes || exportarMovimentacoes || acessoRelatorios || visaoGeral || leituraAlimentos;
+}
