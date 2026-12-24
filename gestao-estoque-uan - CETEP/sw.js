@@ -1,5 +1,5 @@
 /* Cache básico do shell PWA; chamadas Firebase permanecem em rede. */
-const CACHE_NAME = "gestao-estoque-uan-v35";
+const CACHE_NAME = "gestao-estoque-uan-v36";
 const ARQUIVOS_APP = [
   "/", "/index.html", "/manifest.webmanifest",
   "/css/base.css", "/css/layout.css", "/css/components.css", "/css/pages.css",

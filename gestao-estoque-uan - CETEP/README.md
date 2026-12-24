@@ -60,6 +60,16 @@ python -m http.server 5500
 
 Acesse `http://localhost:5500`. Também é possível usar a extensão Live Server do VS Code. Para autenticação Google, inclua `localhost` nos domínios autorizados do Firebase Authentication.
 
+### Ambiente local de teste
+
+Quando o app é aberto em `localhost`, ele usa os emuladores locais de Authentication e Firestore com o projeto isolado `demo-uan-test`. Os dados de teste não são enviados ao projeto Firebase real. Inicie os emuladores em outro terminal, nesta pasta:
+
+```bash
+npx -y firebase-tools@latest emulators:start --only auth,firestore --project demo-uan-test
+```
+
+Mantenha também o servidor HTTP da etapa anterior ativo em `http://localhost:5500`. O painel dos emuladores fica em `http://localhost:4000`. Os dados são de teste e o emulador começa vazio ao iniciar novamente.
+
 ## 5. Publicar no Firebase Hosting
 
 Autentique a CLI e selecione o projeto já associado a este app:

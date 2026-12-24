@@ -1,4 +1,3 @@
-nano "gestao-estoque-uan - CETEP/firebase-config.js"
 // For Firebase JS SDK v7.20.0 and later, measurementId is optional
 export const firebaseConfig = {
   apiKey: "AIzaSyAeqbbGAPDSKYW2a0JzCs23bKt3bz6L1Fw",
