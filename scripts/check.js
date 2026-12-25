@@ -93,7 +93,14 @@ if (permissoesHtml.some((chave) => !CHAVES_PERMISSOES.includes(chave)) || /data-
   process.stderr.write("FALHA: a navegação contém permissões antigas ou chaves não cadastradas.\n");
 }
 const idsHtml = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((item) => item[1]));
-const idsCriadosPelasTelas = new Set(["form-alimento", "form-funcionario", "form-lote", "form-movimentacao", "form-dev", "form-edita-lote", "form-edita-mov", "form-troca-senha", "form-saida-historico", "fechar-detalhes", "form-perfil-pessoal", "profile-avatar-frame", "open-profile-notes", "annotation-list", "form-anotacao", "form-nota-entrada", "form-conferencia-entrada", "form-encerrar-nota", "fechar-detalhe-nota"]);
+const idsCriadosPelasTelas = new Set([
+  "form-alimento", "form-funcionario", "form-lote", "form-movimentacao", "form-dev",
+  "form-edita-lote", "form-edita-mov", "form-troca-senha", "form-saida-historico", "fechar-detalhes",
+  "form-perfil-pessoal", "profile-avatar-frame", "open-profile-notes", "annotation-list", "form-anotacao",
+  "form-nota-entrada", "form-conferencia-entrada", "form-encerrar-nota", "fechar-detalhe-nota",
+  "form-importar-estoque", "arquivo-importar-estoque", "categoria-importar-estoque", "resultado-importar-estoque",
+  "cancelar-importar-estoque", "analisar-importar-estoque", "confirmar-importar-estoque"
+]);
 for (const arquivo of arquivos) {
   const codigo = readFileSync(arquivo, "utf8");
   for (const [, id] of codigo.matchAll(/getElementById\(["\']([^"\']+)["\']\)/g)) {

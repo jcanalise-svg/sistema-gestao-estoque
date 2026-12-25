@@ -1,0 +1,6 @@
+{
+  "terminal.integrated.env.linux": {
+    "JAVA_HOME": "${workspaceFolder}/.tools/java-25",
+    "PATH": "${workspaceFolder}/.tools/java-25/bin:${env:PATH}"
+  }
+}

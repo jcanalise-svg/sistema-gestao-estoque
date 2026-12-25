@@ -11,6 +11,7 @@ import { dadosDoFormulario, formularioValido, definirCarregando } from "../views
 import { ordenarAlfabeticamente } from "../utils/ordenacao.js";
 import { ordenarLotes } from "../utils/ordenacaoLotes.js";
 import { temPermissao } from "../utils/permissoes.js";
+import { abrirImportacaoPlanilha } from "./importarEstoque.js";
 
 const ORDENACOES_LOTES = [
   ["alimento-fornecedor-az", "Alimento / fornecedor (A–Z)"],
@@ -30,12 +31,14 @@ export async function renderizar(container, contexto) {
     const [lotes, alimentos] = await Promise.all([listarLotes(), listarAlimentos()]);
     const mapa = new Map(alimentos.map((item) => [item.id, item]));
     const podeCriarLote = temPermissao(contexto.perfil, "estoque_lote_create");
+    const podeImportarPlanilha = temPermissao(contexto.perfil, "alimentos_create") && podeCriarLote;
     const podeEditarLote = temPermissao(contexto.perfil, "estoque_lote_edit");
     const podeRegistrarSaida = temPermissao(contexto.perfil, "movimentacoes_create");
-    container.innerHTML = `<section class="page-toolbar"><div><h2>Estoque rastreado por lote</h2><p>Controle a validade, o fornecedor e o saldo de cada lote.</p></div>${podeCriarLote ? '<button id="novo-lote" class="button button-primary">＋ Registrar entrada inicial</button>' : ""}</section>
+    container.innerHTML = `<section class="page-toolbar"><div><h2>Estoque rastreado por lote</h2><p>Controle a validade, o fornecedor e o saldo de cada lote.</p></div><div class="toolbar-actions">${podeImportarPlanilha ? '<button id="importar-planilha-estoque" class="button button-secondary">⇧ Importar planilha</button>' : ""}${podeCriarLote ? '<button id="novo-lote" class="button button-primary">＋ Registrar entrada inicial</button>' : ""}</div></section>
       <section class="legend-row"><span><i class="legend-dot legend-safe"></i> Dentro da validade</span><span><i class="legend-dot legend-warning"></i> Vence em até ${DIAS_ALERTA_VENCIMENTO} dias</span><span><i class="legend-dot legend-danger"></i> Vencido</span></section>
       <section class="panel"><div class="filter-row filter-wrap"><label class="search-field"><span>⌕</span><input id="busca-lote" type="search" placeholder="Buscar alimento, lote ou fornecedor" aria-label="Buscar lotes"></label><label class="filter-date" for="ordenar-lote">Ordenar por<select id="ordenar-lote">${ORDENACOES_LOTES.map(([valor, rotulo]) => `<option value="${valor}" ${valor === ORDENACAO_PADRAO ? "selected" : ""}>${rotulo}</option>`).join("")}</select></label><span class="result-count">${lotes.length} lote(s)</span></div><div id="tabela-lotes">${montarTabela(lotes, mapa, podeEditarLote, podeRegistrarSaida, ORDENACAO_PADRAO)}</div></section>`;
     container.querySelector("#novo-lote")?.addEventListener("click", () => abrirFormularioLote(alimentos, contexto, container));
+    container.querySelector("#importar-planilha-estoque")?.addEventListener("click", () => abrirImportacaoPlanilha(alimentos, lotes, contexto, () => renderizar(container, contexto)));
     const atualizarTabela = () => {
       const termo = container.querySelector("#busca-lote").value.toLocaleLowerCase("pt-BR");
       const criterio = container.querySelector("#ordenar-lote").value;

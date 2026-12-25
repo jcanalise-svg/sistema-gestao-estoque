@@ -20,7 +20,7 @@ export async function salvarAlimento(dados, usuario) {
     const payload = {
       nome: textoLimpo(dados.nome, 120),
       categoria: textoLimpo(dados.categoria, 80),
-      unidade: textoLimpo(dados.unidade, 12),
+      unidade: textoLimpo(dados.unidade, 40),
       estoqueMinimo: Number(dados.estoqueMinimo),
       ativo: true,
       updatedAt: serverTimestamp(),

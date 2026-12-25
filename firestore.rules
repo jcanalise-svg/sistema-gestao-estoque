@@ -13,7 +13,7 @@ service cloud.firestore {
     // Cada perfil só pode ser criado para o próprio UID. Novas contas começam como
     // usuários pendentes, sem permissões; somente um Gestor existente pode aprovar.
     //
-    // alimentos/{id}: nome:string(1-120), categoria:string(1-80), unidade:string(1-12),
+    // alimentos/{id}: nome:string(1-120), categoria:string(1-80), unidade:string(1-40),
     // estoqueMinimo:number(0-1e9), ativo:boolean, createdAt/updatedAt:timestamp,
     // createdBy/updatedBy:string UID (createdAt/createdBy imutáveis).
     //
@@ -298,7 +298,7 @@ service cloud.firestore {
         ])
         && validString(data.nome, 1, 120)
         && validString(data.categoria, 1, 80)
-        && validString(data.unidade, 1, 12)
+        && validString(data.unidade, 1, 40)
         && data.estoqueMinimo is number
         && data.estoqueMinimo >= 0 && data.estoqueMinimo <= 1000000000
         && data.ativo is bool

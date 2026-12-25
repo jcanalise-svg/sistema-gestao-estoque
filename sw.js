@@ -1,14 +1,14 @@
 /* Cache básico do shell PWA; chamadas Firebase permanecem em rede. */
-const CACHE_NAME = "gestao-estoque-uan-v36";
+const CACHE_NAME = "gestao-estoque-uan-v39";
 const ARQUIVOS_APP = [
   "/", "/index.html", "/manifest.webmanifest",
   "/css/base.css", "/css/layout.css", "/css/components.css", "/css/pages.css",
   "/js/main.js", "/js/controllers/app.js", "/js/firebase.js", "/js/config.js",
   "/js/models/auth.js", "/js/models/alimentos.js", "/js/models/lotes.js", "/js/models/notasEntrada.js", "/js/models/funcionarios.js", "/js/models/catalogos.js", "/js/models/notificacoesValidade.js", "/js/models/perfil.js",
   "/js/views/modal.js", "/js/views/toast.js", "/js/views/tabela.js", "/js/views/formularios.js",
-  "/js/controllers/login.js", "/js/controllers/perfil.js", "/js/controllers/visaoGeral.js", "/js/controllers/alimentos.js", "/js/controllers/estoquePorLote.js", "/js/controllers/conferenciaRecebimento.js", "/js/controllers/movimentacoes.js", "/js/controllers/funcionarios.js", "/js/controllers/catalogos.js", "/js/controllers/desenvolvedores.js", "/js/controllers/relatorios.js",
+  "/js/controllers/login.js", "/js/controllers/perfil.js", "/js/controllers/visaoGeral.js", "/js/controllers/alimentos.js", "/js/controllers/estoquePorLote.js", "/js/controllers/importarEstoque.js", "/js/controllers/conferenciaRecebimento.js", "/js/controllers/movimentacoes.js", "/js/controllers/funcionarios.js", "/js/controllers/catalogos.js", "/js/controllers/desenvolvedores.js", "/js/controllers/relatorios.js",
   "/js/views/anotacoes.js", "/js/utils/datas.js", "/js/utils/formatacao.js", "/js/utils/avatars.js", "/js/utils/permissoes.js", "/js/utils/validacao.js", "/js/utils/sanitizar.js", "/js/utils/estoque.js", "/js/utils/erros.js",
-  "/firebase-config.js", "/seed.js", "/images/cetep-logo.jpeg", "/icons/icon-192.png", "/icons/icon-512.png", "/js/utils/ordenacao.js", "/js/utils/ordenacaoLotes.js", "/js/utils/ordenacaoMovimentacoes.js", "/js/utils/conferencia.js", "/js/utils/csv.js"
+  "/firebase-config.js", "/seed.js", "/images/cetep-logo.jpeg", "/icons/icon-192.png", "/icons/icon-512.png", "/js/utils/ordenacao.js", "/js/utils/ordenacaoLotes.js", "/js/utils/ordenacaoMovimentacoes.js", "/js/utils/conferencia.js", "/js/utils/csv.js", "/js/utils/planilhaEstoque.js", "/js/vendor/xlsx.mjs"
 ];
 
 self.addEventListener("install", (evento) => {

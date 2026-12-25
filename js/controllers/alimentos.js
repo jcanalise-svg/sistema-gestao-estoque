@@ -77,7 +77,8 @@ async function abrirFormulario(alimento, todosLotes, contexto, container) {
     return;
   }
   const categoriaOptions = categorias.map((item) => `<option value="${escaparHtml(item)}" ${alimento?.categoria === item ? "selected" : ""}>${escaparHtml(item)}</option>`).join("");
-  const unidadeOptions = unidades.map((item) => `<option value="${escaparHtml(item)}" ${alimento?.unidade === item ? "selected" : ""}>${escaparHtml(item)}</option>`).join("");
+  const unidadesDisponiveis = alimento?.unidade && !unidades.some((item) => item.toLocaleLowerCase("pt-BR") === alimento.unidade.toLocaleLowerCase("pt-BR")) ? [alimento.unidade, ...unidades] : unidades;
+  const unidadeOptions = unidadesDisponiveis.map((item) => `<option value="${escaparHtml(item)}" ${alimento?.unidade === item ? "selected" : ""}>${escaparHtml(item)}</option>`).join("");
   const podeAjustar = temPermissao(contexto.perfil, "estoque_ajustar");
   const loteOptions = ordenarAlfabeticamente(lotes, (item) => item.lote).map((item) => `<option value="${escaparHtml(item.id)}">${escaparHtml(item.lote)} — saldo ${formatarQuantidade(item.quantidade)}</option>`).join("");
   abrirModal(alimento ? "Editar alimento" : "Novo alimento", `
