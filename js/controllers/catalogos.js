@@ -4,6 +4,7 @@ import { escaparHtml } from "../utils/sanitizar.js";
 import { mostrarToast } from "../views/toast.js";
 import { definirCarregando, formularioValido } from "../views/formularios.js";
 import { podeGerenciarCatalogos, temPermissao } from "../utils/permissoes.js";
+import { abrirModal, fecharModal } from "../views/modal.js";
 
 const catalogos = {
   categorias: { singular: "categoria", plural: "categorias", maximo: 80, icone: "◈" },
@@ -45,7 +46,10 @@ export async function renderizar(container, contexto, abaInicial = "categorias")
       try {
         const dados = new FormData(form);
         if (!podeCriar) throw new Error("Você não tem permissão para cadastrar opções.");
-        await criarOpcaoCatalogo(aba, dados.get("nome"), contexto.usuario);
+        await criarOpcaoCatalogo(aba, dados.get("nome"), contexto.usuario, {
+          fatorConversao: dados.get("fatorConversao"),
+          unidadeBase: dados.get("unidadeBase")
+        });
         mostrarToast(`${catalogos[aba].singular[0].toLocaleUpperCase("pt-BR")}${catalogos[aba].singular.slice(1)} cadastrada com sucesso.`);
         await renderizar(container, contexto, aba);
       } catch (erro) {
@@ -55,6 +59,10 @@ export async function renderizar(container, contexto, abaInicial = "categorias")
     });
     if (podeEditar) container.querySelectorAll("[data-edit-catalog]").forEach((b)=>b.addEventListener("click",async()=>{
       const item=(aba==="categorias"?categorias:unidades).find(x=>x.id===b.dataset.editCatalog); if(!item)return;
+      if (aba === "unidades") {
+        editarUnidade(item, unidades, contexto, container);
+        return;
+      }
       const nome=prompt(`Novo nome para “${item.nome}”:`,item.nome); if(nome===null)return;
       try{await alterarOpcaoCatalogo(aba,item.id,nome,contexto.usuario);mostrarToast("Opção atualizada e aplicada aos alimentos cadastrados.");await renderizar(container,contexto,aba);}catch(e){mostrarToast(e.message,"erro");}
     }));
@@ -70,14 +78,47 @@ export async function renderizar(container, contexto, abaInicial = "categorias")
 
 function montarConteudo(tipo, opcoes, podeCriar, podeEditar, podeExcluir) {
   const catalogo = catalogos[tipo];
-  const linhas = opcoes.map((item) => `<li class="catalog-item"><span>${escaparHtml(item.nome)}</span><small>${item.padrao ? "Padrão" : "Personalizada"}</small>${podeEditar || podeExcluir ? `<div class="table-actions">${podeEditar ? `<button class="button button-small button-secondary" data-edit-catalog="${escaparHtml(item.id)}">Alterar</button>` : ""}${podeExcluir ? `<button class="button button-small button-danger-ghost" data-delete-catalog="${escaparHtml(item.id)}">Excluir</button>` : ""}</div>` : ""}</li>`).join("");
+  const linhas = opcoes.map((item) => `<li class="catalog-item"><span>${escaparHtml(item.nome)}${tipo === "unidades" && item.fatorConversao ? `<small class="cell-subtitle">1 ${escaparHtml(item.nome)} = ${formatarNumero(item.fatorConversao)} ${escaparHtml(item.unidadeBase)}</small>` : ""}</span><small>${item.padrao ? "Padrão" : "Personalizada"}</small>${podeEditar || podeExcluir ? `<div class="table-actions">${podeEditar ? `<button class="button button-small button-secondary" data-edit-catalog="${escaparHtml(item.id)}">Alterar</button>` : ""}${podeExcluir ? `<button class="button button-small button-danger-ghost" data-delete-catalog="${escaparHtml(item.id)}">Excluir</button>` : ""}</div>` : ""}</li>`).join("");
+  const unidadesBase = tipo === "unidades" ? opcoes.map((item) => `<option value="${escaparHtml(item.nome)}">${escaparHtml(item.nome)}</option>`).join("") : "";
   return `<div class="catalog-content">
     ${podeCriar ? `<form id="form-catalogo" class="catalog-form">
       <div><label for="catalogo-nome">Nova ${catalogo.singular}</label><input id="catalogo-nome" name="nome" required maxlength="${catalogo.maximo}" autocomplete="off" placeholder="Ex.: ${tipo === "categorias" ? "Massas e farinhas" : "saco de 25 kg"}"></div>
+      ${tipo === "unidades" ? `<div class="form-grid catalog-conversion-fields"><label>1 unidade equivale a<input name="fatorConversao" type="number" min="0.000001" step="any" placeholder="Opcional"></label><label>Unidade base<select name="unidadeBase"><option value="">Sem conversão adicional</option>${unidadesBase}</select></label></div>` : ""}
       <button class="button button-primary" type="submit">＋ Cadastrar ${catalogo.singular}</button>
     </form>
-    <p class="info-note">Renomear atualiza os alimentos que usam a opção. Não é possível excluir uma opção em uso.</p>` : '<p class="info-note">As alterações disponíveis dependem das permissões atribuídas pelo Gestor.</p>'}
+    <p class="info-note">${tipo === "unidades" ? "Unidades conhecidas não precisam de conversão. Para uma unidade composta, informe a equivalência; exemplo: 1 dz = 12 un." : "Renomear atualiza os alimentos que usam a opção. Não é possível excluir uma opção em uso."}</p>` : '<p class="info-note">As alterações disponíveis dependem das permissões atribuídas pelo Gestor.</p>'}
     <ul class="catalog-list">${linhas || '<li class="empty-state compact">Nenhuma opção cadastrada.</li>'}</ul>
   </div>`;
+}
+
+function editarUnidade(item, unidades, contexto, container) {
+  const opcoesBase = unidades.filter((unidade) => unidade.id !== item.id)
+    .map((unidade) => `<option value="${escaparHtml(unidade.nome)}" ${unidade.nome === item.unidadeBase ? "selected" : ""}>${escaparHtml(unidade.nome)}</option>`).join("");
+  abrirModal("Alterar unidade", `<form id="form-editar-unidade" class="form-stack"><label>Nome da unidade<input name="nome" required maxlength="12" value="${escaparHtml(item.nome)}"></label><div class="form-grid catalog-conversion-fields"><label>1 unidade equivale a<input name="fatorConversao" type="number" min="0.000001" step="any" value="${item.fatorConversao ? escaparHtml(item.fatorConversao) : ""}" placeholder="Opcional"></label><label>Unidade base<select name="unidadeBase"><option value="">Sem conversão adicional</option>${opcoesBase}</select></label></div><p class="info-note">Unidades conhecidas não precisam de conversão. Exemplo: 1 dz = 12 un.</p><div class="modal-actions"><button type="button" class="button button-secondary" id="cancelar-editar-unidade">Cancelar</button><button class="button button-primary" type="submit">Salvar unidade</button></div></form>`);
+  const form = document.getElementById("form-editar-unidade");
+  form.querySelector("#cancelar-editar-unidade").addEventListener("click", fecharModal);
+  form.addEventListener("submit", async (evento) => {
+    evento.preventDefault();
+    if (!formularioValido(form)) return;
+    const dados = new FormData(form);
+    const botao = form.querySelector('[type="submit"]');
+    definirCarregando(botao, true);
+    try {
+      await alterarOpcaoCatalogo("unidades", item.id, dados.get("nome"), contexto.usuario, {
+        fatorConversao: dados.get("fatorConversao"),
+        unidadeBase: dados.get("unidadeBase")
+      });
+      fecharModal();
+      mostrarToast("Unidade atualizada e aplicada aos alimentos cadastrados.");
+      await renderizar(container, contexto, "unidades");
+    } catch (erro) {
+      mostrarToast(erro.message, "erro");
+      definirCarregando(botao, false);
+    }
+  });
+}
+
+function formatarNumero(valor) {
+  return new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 6 }).format(Number(valor));
 }
 

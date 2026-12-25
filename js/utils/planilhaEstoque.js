@@ -4,14 +4,51 @@ const COLUNAS = Object.freeze({
   lote: ["lote", "identificacaodolote"],
   fabricacao: ["datafabricacao", "fabricacao"],
   validade: ["datadevalidade", "datavalidade", "validade", "vencimento"],
-  quantidade: ["estoqueinicial", "saldo inicial", "quantidadeinicial", "saldo", "quantidade", "estoque"]
+  quantidade: ["estoqueinicial", "saldo inicial", "quantidadeinicial", "saldo", "quantidade", "estoque"],
+  categoria: ["categoria", "grupo"],
+  estoqueMinimo: ["estoqueminimo", "minimo", "estoquemin"]
 });
 
 export async function lerPlanilhaEstoque(arquivo) {
+  const { linhas, XLSX } = await lerLinhasPlanilha(arquivo);
+  return converterLinhas(linhas, XLSX);
+}
+
+export async function lerPlanilhaCatalogo(arquivo) {
+  const { linhas } = await lerLinhasPlanilha(arquivo);
+  const indiceCabecalho = linhas.findIndex((linha) => {
+    const colunas = mapearCabecalho(linha);
+    return colunas.produto !== undefined && colunas.unidade !== undefined;
+  });
+  if (indiceCabecalho < 0) throw new Error("Não encontrei os cabeçalhos Produto e Un. no arquivo.");
+  const colunas = mapearCabecalho(linhas[indiceCabecalho]);
+  const registros = [];
+  for (let indice = indiceCabecalho + 1; indice < linhas.length; indice += 1) {
+    const linha = linhas[indice] || [];
+    const nome = String(linha[colunas.produto] ?? "").trim();
+    if (!nome) continue;
+    const unidade = String(linha[colunas.unidade] ?? "").trim();
+    const categoria = colunas.categoria === undefined ? "" : String(linha[colunas.categoria] ?? "").trim();
+    const valorMinimo = colunas.estoqueMinimo === undefined ? "" : linha[colunas.estoqueMinimo];
+    const minimoTexto = String(valorMinimo ?? "").trim();
+    const estoqueMinimo = minimoTexto ? Number(minimoTexto.replace(",", ".")) : 0;
+    const erros = [];
+    if (!unidade) erros.push("Unidade não informada.");
+    if (nome.length > 120) erros.push("Produto excede 120 caracteres.");
+    if (unidade.length > 40) erros.push("Unidade excede 40 caracteres.");
+    if (categoria.length > 80) erros.push("Categoria excede 80 caracteres.");
+    if (!Number.isFinite(estoqueMinimo) || estoqueMinimo < 0) erros.push("Estoque mínimo inválido.");
+    registros.push({ linha: indice + 1, nome, unidade, categoria, estoqueMinimo, erros });
+  }
+  if (!registros.length) throw new Error("Não encontrei produtos abaixo dos cabeçalhos.");
+  return registros;
+}
+
+async function lerLinhasPlanilha(arquivo) {
   if (!arquivo) throw new Error("Selecione uma planilha para importar.");
   const nomeArquivo = String(arquivo.name || "").toLocaleLowerCase("pt-BR");
   if (nomeArquivo.endsWith(".csv") || arquivo.type === "text/csv") {
-    return converterLinhas(lerCsv(await arquivo.arrayBuffer()), null);
+    return { linhas: lerCsv(await arquivo.arrayBuffer()), XLSX: null };
   }
   const XLSX = await import("../vendor/xlsx.mjs");
   const workbook = XLSX.read(await arquivo.arrayBuffer(), { type: "array" });
@@ -19,7 +56,7 @@ export async function lerPlanilhaEstoque(arquivo) {
   if (!nomeAba) throw new Error("A planilha não contém uma aba com dados.");
 
   const linhas = XLSX.utils.sheet_to_json(workbook.Sheets[nomeAba], { header: 1, raw: true, defval: "" });
-  return converterLinhas(linhas, XLSX);
+  return { linhas, XLSX };
 }
 
 function converterLinhas(linhas, XLSX) {
@@ -32,7 +69,7 @@ function converterLinhas(linhas, XLSX) {
   const colunas = mapearCabecalho(linhas[indiceCabecalho]);
   const registros = [];
   for (let indice = indiceCabecalho + 1; indice < linhas.length; indice += 1) {
-    const linha = linhas[indice];
+    const linha = linhas[indice] || [];
     const nome = String(linha[colunas.produto] ?? "").trim();
     if (!nome) continue;
 

@@ -36,6 +36,7 @@ const { ordenarLotes } = await import(pathToFileURL(join(jsDir, "utils/ordenacao
 const { ordenarMovimentacoes } = await import(pathToFileURL(join(jsDir, "utils/ordenacaoMovimentacoes.js")));
 const { normalizarItensNota, calcularConferencia } = await import(pathToFileURL(join(jsDir, "utils/conferencia.js")));
 const { gerarConteudoCsv } = await import(pathToFileURL(join(jsDir, "utils/csv.js")));
+const { fatorCorrecao, converterUnidade, calcularFicha, calcularPlanejamento } = await import(pathToFileURL(join(jsDir, "utils/fichasTecnicas.js")));
 
 if (normalizarItensNota([]).length !== 0) {
   falhas += 1;
@@ -99,7 +100,11 @@ const idsCriadosPelasTelas = new Set([
   "form-perfil-pessoal", "profile-avatar-frame", "open-profile-notes", "annotation-list", "form-anotacao",
   "form-nota-entrada", "form-conferencia-entrada", "form-encerrar-nota", "fechar-detalhe-nota",
   "form-importar-estoque", "arquivo-importar-estoque", "categoria-importar-estoque", "resultado-importar-estoque",
-  "cancelar-importar-estoque", "analisar-importar-estoque", "confirmar-importar-estoque"
+  "cancelar-importar-estoque", "analisar-importar-estoque", "confirmar-importar-estoque",
+  "arquivo-importar-catalogo", "categoria-padrao-catalogo", "resultado-importar-catalogo",
+  "analisar-importar-catalogo", "confirmar-importar-catalogo", "cancelar-importar-catalogo",
+  "form-ftp", "fechar-ftp-detalhe", "imprimir-ficha", "form-planejar-ftp", "form-confirmar-producao", "fechar-detalhe-producao",
+  "form-cardapio"
 ]);
 for (const arquivo of arquivos) {
   const codigo = readFileSync(arquivo, "utf8");
@@ -143,10 +148,10 @@ globalThis.localStorage = {
   setItem: (chave, valor) => dadosAvatarLocal.set(chave, String(valor))
 };
 try {
-  salvarAvatarLocal("usuario-teste-1", "horta");
-  if (AVATARES.length !== 5 || obterAvatarLocal("usuario-teste-1").id !== "horta") {
+  salvarAvatarLocal("usuario-teste-1", "fornecedor");
+  if (AVATARES.length !== 6 || obterAvatarLocal("usuario-teste-1").id !== "fornecedor") {
     falhas += 1;
-    process.stderr.write("FALHA: a seleção local dos cinco avatares não foi salva.\n");
+    process.stderr.write("FALHA: a seleção local dos seis avatares não foi salva.\n");
   }
   if (obterAvatarLocal("usuario-teste-2").id !== AVATARES[0].id || dadosAvatarLocal.size !== 1) {
     falhas += 1;
@@ -155,6 +160,23 @@ try {
 } finally {
   if (armazenamentoOriginal === undefined) delete globalThis.localStorage;
   else globalThis.localStorage = armazenamentoOriginal;
+}
+try {
+  if (fatorCorrecao(200, 160) !== 1.25 || converterUnidade(1.5, "kg", "g") !== 1500) throw new Error("FC ou conversão de unidades incorretos.");
+  const fichaCalculo = calcularFicha({
+    ingredientes: [{ alimentoId: "arroz", unidade: "g", pesoBruto: 200, pesoLiquido: 160, unidadePreco: "kg", precoUnitario: 10 }],
+    porcoesPlanejadas: 10, pesoPorcao: 100, pesoUnidade: "g", rendimentoFinal: 400, rendimentoUnidade: "g"
+  });
+  if (fichaCalculo.ingredientes[0].fatorCorrecao !== 1.25 || fichaCalculo.custoTotal !== 2
+    || fichaCalculo.numeroPorcoes !== 4 || fichaCalculo.custoPorPorcao !== 0.5 || fichaCalculo.custoPorKgLitro !== 5) throw new Error("Cálculos de custo pelo PB, rendimento, porções ou FC incorretos.");
+  const plano = calcularPlanejamento({ id: "ficha", nome: "Teste", porcoesPlanejadas: 10,
+    ingredientes: [{ alimentoId: "arroz", unidade: "g", pesoBruto: 200 }] }, 20,
+  [{ alimentoId: "arroz", quantidade: 0.25 }], [{ id: "arroz", nome: "Arroz", unidade: "kg" }]);
+  if (Math.abs(plano.ingredientes[0].necessario - 0.4) > 1e-9 || Math.abs(plano.ingredientes[0].adquirir - 0.15) > 1e-9) throw new Error("Previsão de necessidade e compra incorreta.");
+  try { fatorCorrecao(100, 0); throw new Error("FC aceitou divisão por zero."); } catch (erro) { if (erro.message === "FC aceitou divisão por zero.") throw erro; }
+} catch (erro) {
+  falhas += 1;
+  process.stderr.write(`FALHA NOS CÁLCULOS DA FTP: ${erro.message}\n`);
 }
 const perfisCatalogo = [
   ["nutricionista aprovado", { role: "funcionario", status: "aprovado", cargo: "Nutricionista" }, true],
@@ -181,7 +203,8 @@ const casosPermissao = [
   ["Permissão efetiva de conferência acompanha acesso à tela", permissoesEfetivas(perfilVisualizaConferencia).recebimentos_conferir, true],
   ["Estoquista não movimenta estoque geral", temPermissao(perfilEstoquista, "movimentacoes_create"), false],
   ["Estoquista não edita alimentos", temPermissao(perfilEstoquista, "alimentos_edit"), false],
-  ["Nutricionista mantém operações completas", CHAVES_PERMISSOES.every((chave) => temPermissao(perfilNutricionista, chave)), true],
+  ["Nutricionista mantém operações existentes sem acesso implícito a FTP ou cardápios", CHAVES_PERMISSOES.every((chave) =>
+    ["ftp_view", "ftp_manage", "ftp_plan", "cardapios_view", "cardapios_manage"].includes(chave) ? !temPermissao(perfilNutricionista, chave) : temPermissao(perfilNutricionista, chave)), true],
   ["Gestor mantém acesso completo", CHAVES_PERMISSOES.every((chave) => temPermissao({ role: "chefe", status: "aprovado" }, chave)), true],
   ["Perfil legado mantém cadastro de alimentos", temPermissao(perfilLegado, "alimentos_create"), true],
   ["Perfil legado não ganha exclusão de alimentos", temPermissao(perfilLegado, "alimentos_delete"), false],

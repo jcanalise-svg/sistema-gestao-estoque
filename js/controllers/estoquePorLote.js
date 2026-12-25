@@ -12,6 +12,7 @@ import { ordenarAlfabeticamente } from "../utils/ordenacao.js";
 import { ordenarLotes } from "../utils/ordenacaoLotes.js";
 import { temPermissao } from "../utils/permissoes.js";
 import { abrirImportacaoPlanilha } from "./importarEstoque.js";
+import { baixarModeloPlanilha } from "../utils/modeloPlanilha.js";
 
 const ORDENACOES_LOTES = [
   ["alimento-fornecedor-az", "Alimento / fornecedor (A–Z)"],
@@ -34,11 +35,18 @@ export async function renderizar(container, contexto) {
     const podeImportarPlanilha = temPermissao(contexto.perfil, "alimentos_create") && podeCriarLote;
     const podeEditarLote = temPermissao(contexto.perfil, "estoque_lote_edit");
     const podeRegistrarSaida = temPermissao(contexto.perfil, "movimentacoes_create");
-    container.innerHTML = `<section class="page-toolbar"><div><h2>Estoque rastreado por lote</h2><p>Controle a validade, o fornecedor e o saldo de cada lote.</p></div><div class="toolbar-actions">${podeImportarPlanilha ? '<button id="importar-planilha-estoque" class="button button-secondary">⇧ Importar planilha</button>' : ""}${podeCriarLote ? '<button id="novo-lote" class="button button-primary">＋ Registrar entrada inicial</button>' : ""}</div></section>
+    container.innerHTML = `<section class="page-toolbar"><div><h2>Estoque rastreado por lote</h2><p>Controle a validade, o fornecedor e o saldo de cada lote.</p></div><div class="toolbar-actions">${podeImportarPlanilha ? '<button id="importar-planilha-estoque" class="button button-secondary">⇧ Importar planilha de estoque</button><button id="baixar-modelo-estoque" class="button button-secondary">⇩ Baixar modelo</button>' : ""}${podeCriarLote ? '<button id="novo-lote" class="button button-primary">＋ Registrar entrada inicial</button>' : ""}</div></section>
       <section class="legend-row"><span><i class="legend-dot legend-safe"></i> Dentro da validade</span><span><i class="legend-dot legend-warning"></i> Vence em até ${DIAS_ALERTA_VENCIMENTO} dias</span><span><i class="legend-dot legend-danger"></i> Vencido</span></section>
       <section class="panel"><div class="filter-row filter-wrap"><label class="search-field"><span>⌕</span><input id="busca-lote" type="search" placeholder="Buscar alimento, lote ou fornecedor" aria-label="Buscar lotes"></label><label class="filter-date" for="ordenar-lote">Ordenar por<select id="ordenar-lote">${ORDENACOES_LOTES.map(([valor, rotulo]) => `<option value="${valor}" ${valor === ORDENACAO_PADRAO ? "selected" : ""}>${rotulo}</option>`).join("")}</select></label><span class="result-count">${lotes.length} lote(s)</span></div><div id="tabela-lotes">${montarTabela(lotes, mapa, podeEditarLote, podeRegistrarSaida, ORDENACAO_PADRAO)}</div></section>`;
-    container.querySelector("#novo-lote")?.addEventListener("click", () => abrirFormularioLote(alimentos, contexto, container));
+    container.querySelector("#novo-lote")?.addEventListener("click", () => abrirFormularioLote(alimentos, lotes, contexto, container));
     container.querySelector("#importar-planilha-estoque")?.addEventListener("click", () => abrirImportacaoPlanilha(alimentos, lotes, contexto, () => renderizar(container, contexto)));
+    container.querySelector("#baixar-modelo-estoque")?.addEventListener("click", async (evento) => {
+      const botao = evento.currentTarget;
+      botao.disabled = true;
+      try { await baixarModeloPlanilha("estoque"); }
+      catch (erro) { mostrarToast(`Não foi possível baixar o modelo: ${erro.message}`, "erro"); }
+      finally { botao.disabled = false; }
+    });
     const atualizarTabela = () => {
       const termo = container.querySelector("#busca-lote").value.toLocaleLowerCase("pt-BR");
       const criterio = container.querySelector("#ordenar-lote").value;
@@ -96,7 +104,7 @@ function abrirEdicaoLote(lote,contexto,container){
   const form=document.getElementById("form-edita-lote");form.querySelector("#cancel-edita-lote").onclick=fecharModal;form.onsubmit=async e=>{e.preventDefault();try{await atualizarDadosLote(lote.id,Object.fromEntries(new FormData(form)),contexto.usuario);fecharModal();mostrarToast("Dados do lote atualizados.");await renderizar(container,contexto);}catch(erro){mostrarToast(erro.message,"erro");}};
 }
 
-function abrirFormularioLote(alimentos, contexto, container) {
+function abrirFormularioLote(alimentos, lotes, contexto, container) {
   if (!temPermissao(contexto.perfil, "estoque_lote_create")) return mostrarToast("Você não tem permissão para cadastrar lotes.", "erro");
   if (!alimentos.length) { mostrarToast("Cadastre um alimento antes de registrar um lote.", "erro"); return; }
   const opcoes = ordenarAlfabeticamente(alimentos, (item) => item.nome).map((item) => `<option value="${escaparHtml(item.id)}">${escaparHtml(item.nome)} (${escaparHtml(item.unidade)})</option>`).join("");
@@ -106,13 +114,32 @@ function abrirFormularioLote(alimentos, contexto, container) {
     <label for="lote-codigo">Identificação do lote (opcional)</label><input id="lote-codigo" name="lote" maxlength="80">
     <label for="lote-fabricacao">Data de fabricação (opcional)</label><input id="lote-fabricacao" name="dataFabricacao" type="date" aria-describedby="lote-datas-ajuda"><small id="lote-datas-ajuda" class="muted">Pode deixar em branco e informar depois em “Editar dados”.</small>
     <label for="lote-validade">Validade (opcional)</label><input id="lote-validade" name="validade" type="date">
-    <div><label for="lote-quantidade">Saldo inicial (pode ser 0) *</label><input id="lote-quantidade" name="quantidade" type="number" min="0" step="0.001" data-numeric-positive="zero" required></div>
+    <div><label for="lote-quantidade">Saldo inicial deste lote (pode ser 0) *</label><input id="lote-quantidade" name="quantidade" type="number" min="0" step="0.001" data-numeric-positive="zero" required></div>
+    <div id="lote-saldo-contexto" class="balance-context" aria-live="polite"><div><span>Saldo já registrado para o alimento</span><strong id="lote-saldo-atual">Selecione um alimento</strong></div><div><span>Saldo total após salvar</span><strong id="lote-saldo-projetado">—</strong></div></div>
     <label for="lote-fornecedor">Fornecedor</label><input id="lote-fornecedor" name="fornecedor" maxlength="120">
     <label for="lote-data-entrada">Data de entrada (opcional)</label><input id="lote-data-entrada" name="dataEntrada" type="date" value="${hoje}">
-    <p class="info-note">Use para registrar o saldo que já existia antes do sistema. Entregas de fornecedores devem ser lançadas em “Conferência de recebimento”. Com saldo inicial 0, nenhuma entrada será registrada.</p>
+    <p class="info-note">A quantidade informada será somada ao saldo dos outros lotes deste alimento. Confira o total projetado acima para não lançar novamente uma quantidade que já está cadastrada. Entregas novas devem ser lançadas em “Conferência de recebimento”.</p>
     <div class="modal-actions"><button type="button" class="button button-secondary" id="cancelar-lote">Cancelar</button><button type="submit" class="button button-primary">Salvar lote</button></div>
   </form>`);
   const form = document.getElementById("form-lote");
+  const alimentoSelect = form.querySelector("#lote-alimento");
+  const quantidadeInput = form.querySelector("#lote-quantidade");
+  const saldoAtualEl = form.querySelector("#lote-saldo-atual");
+  const saldoProjetadoEl = form.querySelector("#lote-saldo-projetado");
+  const unidadePorAlimento = new Map(alimentos.map((alimento) => [alimento.id, alimento.unidade || ""]));
+  const atualizarResumoSaldo = () => {
+    const alimentoId = alimentoSelect.value;
+    const unidade = unidadePorAlimento.get(alimentoId) || "";
+    const saldoAtual = lotes.filter((lote) => lote.alimentoId === alimentoId).reduce((total, lote) => total + Number(lote.quantidade || 0), 0);
+    saldoAtualEl.textContent = alimentoId ? `${formatarQuantidade(saldoAtual)} ${unidade}`.trim() : "Selecione um alimento";
+    const digitado = quantidadeInput.value.trim();
+    saldoProjetadoEl.textContent = alimentoId && digitado !== "" && Number.isFinite(Number(digitado))
+      ? `${formatarQuantidade(saldoAtual + Number(digitado))} ${unidade}`.trim()
+      : "Informe a quantidade";
+  };
+  alimentoSelect.addEventListener("change", atualizarResumoSaldo);
+  quantidadeInput.addEventListener("input", atualizarResumoSaldo);
+  atualizarResumoSaldo();
   form.querySelector("#cancelar-lote").addEventListener("click", fecharModal);
   form.addEventListener("submit", async (evento) => {
     evento.preventDefault(); if (!formularioValido(form)) return;

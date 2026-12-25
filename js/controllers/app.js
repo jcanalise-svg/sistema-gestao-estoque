@@ -16,8 +16,14 @@ import * as funcionarios from "./funcionarios.js";
 import * as relatorios from "./relatorios.js";
 import * as cadastros from "./catalogos.js";
 import * as desenvolvedores from "./desenvolvedores.js";
+import * as fluxograma from "./fluxograma.js";
+import * as fichasTecnicas from "./fichasTecnicas.js";
+import * as modulos from "./modulos.js";
+import * as cardapios from "./planejamentoCardapios.js";
+import * as referenciasFTP from "./referenciasFTP.js";
 
 const telas = {
+  "painel-modulos": modulos,
   "visao-geral": visaoGeral,
   alimentos,
   "estoque-por-lote": estoquePorLote,
@@ -26,7 +32,11 @@ const telas = {
   funcionarios,
   cadastros,
   relatorios,
-  desenvolvedores
+  desenvolvedores,
+  fluxograma,
+  "fichas-tecnicas": fichasTecnicas,
+  "planejamento-cardapios": cardapios,
+  "referencias-ftp": referenciasFTP
 };
 const elementos = {
   login: document.getElementById("login-screen"),
@@ -39,7 +49,16 @@ const elementos = {
 let usuarioAtual = null;
 let perfilAtual = null;
 let autenticacaoEmAndamento = false;
-let paginaAtual = "visao-geral";
+let paginaAtual = "painel-modulos";
+
+// Mantém o mapa de ações em dia quando uma tela adiciona controles sem navegar.
+new MutationObserver(() => {
+  if (paginaAtual !== "fluxograma") fluxograma.registrarTela(paginaAtual, elementos.pagina);
+}).observe(elementos.pagina, { childList: true, subtree: true });
+// Rotas adicionadas ao menu durante a sessão entram no fluxograma imediatamente.
+new MutationObserver(() => {
+  if (paginaAtual === "fluxograma") void navegar("fluxograma");
+}).observe(document.querySelector(".side-nav"), { childList: true, subtree: true });
 
 inicializarLogin({
   antesDeAutenticar: () => { autenticacaoEmAndamento = true; },
@@ -63,7 +82,10 @@ document.getElementById("profile-button").addEventListener("click", () => {
 });
 document.getElementById("pending-logout").addEventListener("click", efetuarSaida);
 document.getElementById("blocked-logout").addEventListener("click", efetuarSaida);
-document.querySelectorAll("[data-page]").forEach((botao) => botao.addEventListener("click", () => navegar(botao.dataset.page)));
+document.addEventListener("click", (evento) => {
+  const botao = evento.target.closest("[data-page]");
+  if (botao) void navegar(botao.dataset.page);
+});
 
 async function tratarUsuario(usuario) {
   encerrarNotificacoesValidade();
@@ -86,6 +108,7 @@ async function tratarUsuario(usuario) {
   }
   if (![PERFIL.chefe, PERFIL.funcionario].includes(perfil.role)) throw new Error("Perfil de usuário inválido.");
   perfilAtual = perfil;
+  fluxograma.resetarFluxograma();
   preencherDadosUsuario();
   configurarNavegacao();
   mostrarTela("app");
@@ -104,7 +127,7 @@ function preencherDadosUsuario() {
   const nome = perfilAtual.nome || usuarioAtual.email || "Usuário";
   document.getElementById("user-name").textContent = nome;
   document.getElementById("topbar-user-name").textContent = nome;
-  document.getElementById("user-role").textContent = perfilAtual.role === PERFIL.chefe ? "Gestor" : (perfilAtual.cargo || "Funcionário");
+  document.getElementById("user-role").textContent = perfilAtual.role === PERFIL.chefe ? "Gestor" : (perfilAtual.cargo || "Administrador");
   aplicarAvatarLocal(usuarioAtual.uid);
 }
 
@@ -113,26 +136,68 @@ function configurarNavegacao() {
   document.querySelectorAll("[data-permission]").forEach((item) => {
     item.classList.toggle("hidden", !temPermissao(perfilAtual, item.dataset.permission));
   });
+  document.querySelectorAll('[data-page="fluxograma"]').forEach((item) => {
+    item.classList.toggle("hidden", !fluxograma.temAcessoFluxograma(perfilAtual));
+  });
+  const moduloEstoque = ["alimentos_view", "estoque_view", "recebimentos_view", "movimentacoes_view", "catalogos_view", "relatorios_view"].some((chave) => temPermissao(perfilAtual, chave));
+  const moduloFichas = temPermissao(perfilAtual, "ftp_view") || temPermissao(perfilAtual, "ftp_referencias_view");
+  const moduloGestao = podeAdministrarEquipe(perfilAtual);
+  document.querySelectorAll("[data-module-label]").forEach((item) => {
+    const modulo = item.dataset.moduleLabel;
+    const permitido = modulo === "estoque" ? moduloEstoque
+      : modulo === "ftp" ? moduloFichas
+        : modulo === "cardapios" ? temPermissao(perfilAtual, "cardapios_view")
+          : modulo === "gestao" ? moduloGestao
+            : modulo === "sistema" ? fluxograma.temAcessoFluxograma(perfilAtual) : false;
+    item.classList.toggle("hidden", !permitido || modulo !== moduloDaPagina(paginaAtual));
+  });
+  document.querySelectorAll("[data-module]").forEach((item) => {
+    const modulo = item.dataset.module;
+    const permitidoNoModulo = modulo === "estoque" ? moduloEstoque
+      : modulo === "ftp" ? moduloFichas
+        : modulo === "cardapios" ? temPermissao(perfilAtual, "cardapios_view")
+          : modulo === "gestao" ? moduloGestao
+            : modulo === "sistema" ? fluxograma.temAcessoFluxograma(perfilAtual) : false;
+    const permitidoNaTela = !item.dataset.permission || temPermissao(perfilAtual, item.dataset.permission);
+    const permitido = permitidoNoModulo && permitidoNaTela;
+    item.classList.toggle("hidden", !permitido || modulo !== moduloDaPagina(paginaAtual));
+  });
+  document.querySelectorAll("[data-global-page]").forEach((item) => {
+    const permitido = item.dataset.globalPage === "fluxograma" ? fluxograma.temAcessoFluxograma(perfilAtual)
+      : item.dataset.globalPage === "gestao" ? moduloGestao : false;
+    item.classList.toggle("hidden", !permitido);
+  });
+  elementos.app.classList.toggle("module-landing", paginaAtual === "painel-modulos");
+}
+
+function moduloDaPagina(pagina) {
+  if (["alimentos", "estoque-por-lote", "conferencia-recebimento", "movimentacoes", "cadastros", "relatorios"].includes(pagina)) return "estoque";
+  if (["fichas-tecnicas", "referencias-ftp"].includes(pagina)) return "ftp";
+  if (pagina === "planejamento-cardapios") return "cardapios";
+  if (["funcionarios", "desenvolvedores"].includes(pagina)) return "gestao";
+  if (pagina === "fluxograma") return "sistema";
+  return "inicio";
 }
 
 function paginaPermitidaInicial() {
-  if (temPermissao(perfilAtual, "dashboard_view")) return "visao-geral";
-  const primeira = Object.entries(PERMISSOES_TELAS).find(([, permissao]) => temPermissao(perfilAtual, permissao));
-  return primeira?.[0] || null;
+  return "painel-modulos";
 }
 
 async function navegar(pagina) {
   if (!telas[pagina] || !perfilAtual) return;
+  if (pagina === "fluxograma" && !fluxograma.temAcessoFluxograma(perfilAtual)) return mostrarToast("Você não tem permissão para visualizar o fluxograma.", "erro");
   if (["funcionarios", "desenvolvedores"].includes(pagina) && !podeAdministrarEquipe(perfilAtual)) return mostrarToast("A gestão da equipe é exclusiva do Gestor.", "erro");
   const permissao = PERMISSOES_TELAS[pagina];
-  if (permissao && !temPermissao(perfilAtual, permissao)) return mostrarToast("Você não tem permissão para acessar esta tela.", "erro");
+  if (permissao && !temPermissao(perfilAtual, permissao)) return;
   paginaAtual = pagina;
+  configurarNavegacao();
   document.querySelectorAll("[data-page]").forEach((botao) => botao.classList.toggle("is-active", botao.dataset.page === pagina));
   elementos.titulo.textContent = PAGINAS[pagina] || "Gestão de Estoque";
   elementos.pagina.innerHTML = '<div class="page-loading">Carregando tela...</div>';
   try {
     const contexto = { usuario: { ...usuarioAtual, nome: perfilAtual.nome }, perfil: perfilAtual };
     await telas[pagina].renderizar(elementos.pagina, contexto);
+    if (pagina !== "fluxograma") fluxograma.registrarTela(pagina, elementos.pagina);
     elementos.pagina.focus({ preventScroll: true });
   } catch (erro) {
     elementos.pagina.innerHTML = `<div class="error-state"><h3>Não foi possível abrir esta tela</h3><p>${String(erro.message || "Erro inesperado").replace(/[&<>"']/g, "")}</p><button class="button button-secondary" id="tentar-pagina">Tentar novamente</button></div>`;

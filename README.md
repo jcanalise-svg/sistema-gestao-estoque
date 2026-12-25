@@ -1,4 +1,4 @@
-# Gestão de Estoque UAN
+# SIGUAN· Sistema de Gestão da UAN
 
 Aplicativo web responsivo para organizar alimentos, lotes, validades e movimentações de uma Unidade de Alimentação e Nutrição. Inclui perfil pessoal com foto e anotações privadas. Os dados existentes do Firestore são mantidos quando a interface é atualizada. O projeto usa HTML, CSS e JavaScript ES Modules sem framework e sem etapa de build. O botão **Ativar avisos** envia notificações locais 7, 3 e 1 dia antes do vencimento dos lotes com saldo.
 
@@ -35,6 +35,16 @@ Aplicativo web responsivo para organizar alimentos, lotes, validades e movimenta
 - **Views (`js/views/`)** reúnem componentes reutilizáveis de interface, como modais, tabelas, formulários, anotações e notificações visuais. Os controllers das telas montam o conteúdo específico de cada página e conectam seus eventos às ações.
 - `js/main.js` é o ponto de entrada e carrega o controlador principal em `js/controllers/app.js`.
 
+## Arquitetura modular do SIGUAN
+
+O **SIGUAN· Sistema de Gestão da UAN** é organizado em módulos com telas, responsabilidades e permissões próprias. Após o login, o painel de módulos apresenta somente os módulos liberados para o perfil:
+
+- **Controle de Estoque** administra alimentos, lotes, recebimentos, movimentações e relatórios.
+- **Fichas Técnicas** padroniza preparações, calcula fator de correção e custos, e permite planejar consumo e registrar produção real.
+- **Planejamento de Cardápios** organiza refeições e porções a partir das fichas técnicas autorizadas. Planejar não altera saldo; o estoque é atualizado apenas por operações reais registradas no módulo de estoque.
+
+Os módulos reutilizam serviços e dados necessários com autorização explícita nas regras do Firestore. Cada módulo tem permissões de consulta e manutenção próprias; o acesso ao painel não concede acesso aos dados operacionais. A produção real continua sujeita às permissões de movimentação de estoque.
+
 ## 2. Conectar ao Firebase
 
 Este app já está conectado ao projeto Firebase `banco-de-comodas-e-resistros` por `firebase-config.js`. O arquivo `.firebaserc` seleciona esse mesmo projeto para os comandos da CLI. O banco Firestore Standard `(default)` já existe na região `southamerica-east1`, então não é necessário criar outra instância.
@@ -47,7 +57,7 @@ O código utiliza o Firebase JavaScript SDK **13.4.0** via CDN oficial. Consulte
 
 Novas contas criadas por e-mail/senha ou Google recebem apenas um perfil de `funcionario`, com status `pendente` e sem permissões. Um Gestor já cadastrado precisa aprovar o usuário, escolher o cargo e revisar os acessos. O cadastro público não pode criar nem promover Gestores.
 
-Perfis existentes mantêm papel, status e permissões. O Gestor pode atribuir os cargos Gestor, Nutricionista, Estoquista ou Personalizado. Nutricionista recebe todas as permissões operacionais; Estoquista recebe consulta ao estoque e criação/conferência/encerramento de recebimentos. Todo funcionário com acesso à tela de conferência também pode conferir produtos; criar e encerrar notas continuam como permissões separadas. Administração da equipe e equipe de desenvolvedores continuam exclusivas do Gestor.
+Perfis existentes mantêm papel, status e permissões. Os cargos disponíveis são Administrador, Nutricionista, Estoquista, Cozinheiro, Gestor e Fornecedor. Cargos anteriores equivalentes são apresentados com o nome consolidado: as duas funções de Nutricionista viram Nutricionista; Cozinheiros e auxiliares da cozinha viram Cozinheiro; Almoxarife vira Estoquista; auxiliares de serviços gerais são agrupados em Cozinheiro. Cargo e acesso são configurados separadamente: selecionar um cargo não concede permissões automaticamente. Todo funcionário com acesso à tela de conferência também pode conferir produtos; criar e encerrar notas continuam como permissões separadas. Administração da equipe e equipe de desenvolvedores continuam exclusivas do Gestor.
 
 ## 4. Rodar localmente
 
@@ -97,7 +107,19 @@ npx -y firebase-tools@latest deploy --only firestore:rules
 # Alternativa: npx -y firebase-tools@latest deploy --only hosting,firestore:rules
 ```
 
-O perfil oferece cinco avatares predefinidos e anotações de texto. A escolha do avatar é guardada somente no navegador (localStorage), por conta, e não é enviada ao Firestore. O envio de fotos não está disponível.
+O perfil oferece seis avatares predefinidos e anotações de texto. A escolha do avatar é guardada somente no navegador (localStorage), por conta, e não é enviada ao Firestore. O envio de fotos não está disponível.
+
+## Fichas técnicas de preparação
+
+O módulo **Fichas técnicas** guarda preparações com código automático, ingredientes ligados ao cadastro de alimentos, PB, PL, fator de correção, preço, custos, rendimento, modo de preparo e valores nutricionais informados manualmente com a origem. Fichas podem ser pesquisadas, editadas, duplicadas, inativadas e impressas em A4 ou salvas como PDF pelo navegador. Cada edição registra uma nova versão.
+
+O planejamento escala os ingredientes para o número desejado de porções, consulta os saldos dos lotes e estima as quantidades a adquirir. Salvar uma previsão não altera o estoque. A baixa só ocorre em **Registrar produção real**, após informar consumo real, porções produzidas, perdas e sobras; a operação cria as movimentações de saída e atualiza os lotes numa transação do Firestore.
+
+As permissões da equipe controlam consulta de fichas, manutenção de fichas e planejamento. A confirmação da produção usa a permissão existente de registrar movimentações. O custo usa o peso bruto de compra e o preço informado, convertendo unidades de massa e volume quando compatíveis. Unidades sem conversão conhecida só podem ser comparadas quando forem iguais. Informações nutricionais ficam vazias até serem fornecidas; o sistema não estima valores.
+
+## Planejamento de cardápios
+
+O módulo mantém planejamentos por data e refeição, com preparações vinculadas a fichas técnicas e suas porções. A consulta a fichas exige permissão explícita de leitura; criar, editar e ativar/inativar cardápios exige a permissão de manutenção. Os registros de cardápio não criam lotes nem movimentações e não alteram saldos.
 
 
 ## 6. Login e criação de contas
@@ -106,12 +128,13 @@ O perfil oferece cinco avatares predefinidos e anotações de texto. A escolha d
 - Qualquer pessoa pode solicitar uma conta por e-mail/senha ou Google; novos perfis começam como funcionários pendentes, sem permissões, e aguardam aprovação de um Gestor.
 - Contas existentes mantêm papel, status e permissões salvos; os perfis legados continuam compatíveis.
 - Gestores podem gerenciar usuários e permissões, administrar desenvolvedores e acessar todos os módulos operacionais.
-- Em **Equipe**, o Gestor escolhe um cargo predefinido ou Personalizado e pode habilitar telas e ações individualmente. As ações dependem da permissão de consulta correspondente. Permissões do Estoquista incluem recebimento e conferência vinculados à criação atômica de lote/movimentação, sem liberar movimentações gerais.
+- Em **Equipe**, o Gestor escolhe entre Administrador, Nutricionista, Estoquista, Cozinheiro, Gestor e Fornecedor e pode habilitar telas e ações individualmente. As ações dependem da permissão de consulta correspondente. Permissões do Estoquista incluem recebimento e conferência vinculados à criação atômica de lote/movimentação, sem liberar movimentações gerais.
 - A lista da equipe sinaliza e-mails duplicados e identifica o perfil da sessão atual pelo UID; compare os IDs antes de excluir um cadastro repetido.
 - Em **Categorias e unidades**, criação, edição e exclusão podem ser concedidas separadamente. Renomear atualiza os alimentos que usam a opção, e opções em uso não podem ser excluídas.
 - Listas de registros e opções do aplicativo são exibidas em ordem alfabética pelo nome ou descrição principal, respeitando acentos e números em português. Etapas operacionais mantêm sua sequência de uso.
 - Em **Estoque por lote**, o seletor **Ordenar por** permite escolher alimento/fornecedor, identificação do lote, validade mais distante, fabricação (antiga ou recente) e entrada mais recente. O cabeçalho **Alimento / fornecedor** também alterna entre A–Z e Z–A. A ordem padrão é fornecedor A–Z; datas não informadas ficam no final.
-- Em **Estoque por lote**, **Importar planilha** aceita Excel (`.xlsx`/`.xls`) e CSV com Produto, Unidade, Lote, Fabricação, Validade e Estoque Inicial. A prévia mostra erros e lotes repetidos antes da gravação. Produtos existentes são reutilizados sem sobrescrever seus dados; produtos novos recebem a categoria escolhida, e cada saldo inicial cria lote e movimentação de entrada. Requer permissão para cadastrar alimentos e lotes.
+- Em **Estoque por lote**, **Importar planilha de estoque** aceita Excel (`.xlsx`/`.xls`) e CSV com Produto, Unidade, Lote, Fabricação, Validade e Estoque Inicial, e oferece um modelo Excel com instruções. A prévia mostra erros e lotes repetidos antes da gravação. Linhas sem dados de lote são ignoradas; produtos existentes são reutilizados sem sobrescrever seus dados, e cada saldo inicial cria lote e movimentação de entrada. Requer permissão para cadastrar alimentos e lotes.
+- Em **Alimentos**, **Importar catálogo** aceita Excel (`.xlsx`/`.xls`) e CSV com Produto e Unidade, além de Categoria e Estoque Mínimo opcionais, e oferece um modelo Excel com instruções. Cadastra itens sem criar lotes ou saldos, preserva produtos já existentes e mostra uma prévia antes da gravação. Requer permissão para cadastrar alimentos.
 - Em **Movimentações**, o seletor **Ordenar por** oferece data/hora, tipo, alimento, saldo posterior e responsável, com as direções disponíveis para cada critério. O cabeçalho **Tipo** alterna entre A–Z e Z–A; a exportação CSV segue a ordenação selecionada.
 - Em **Conferência de recebimento**, registre a nota e seus itens previstos sem alterar o estoque. Os dados da nota e os itens são opcionais; cada alimento pode aparecer uma vez por nota, e notas sem itens não podem ser conferidas. Entregas podem ser conferidas em etapas; informe recebido e aceito, incluindo o motivo de faltas, excedentes ou rejeições. Cada quantidade aceita cria seu lote e movimentação de entrada numa única transação. Notas parciais podem ser encerradas com motivo; notas encerradas não aceitam novas conferências. A tela, registro de notas, conferência e encerramento têm permissões distintas.
 - O e-mail de login é exibido como somente leitura; para alterá-lo, atualize a conta no Firebase Authentication.

@@ -1,5 +1,5 @@
 /* Catálogos compartilhados de categorias e unidades de alimentos. */
-import { collection, deleteDoc, doc, getDocs, serverTimestamp, setDoc, updateDoc, writeBatch } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+import { collection, deleteDoc, deleteField, doc, getDocs, serverTimestamp, setDoc, updateDoc, writeBatch } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 import { db } from "../firebase.js";
 import { mensagemErroFirebase } from "../utils/erros.js";
 import { CATEGORIAS, COLECOES, UNIDADES } from "../config.js";
@@ -23,11 +23,12 @@ export async function listarOpcoesCatalogo(tipo) {
   }
 }
 
-export async function criarOpcaoCatalogo(tipo, nome, usuario) {
+export async function criarOpcaoCatalogo(tipo, nome, usuario, conversao = {}) {
   const catalogo = obterCatalogo(tipo);
   const valor = textoLimpo(nome, catalogo.maximo);
   if (!valor) throw new Error(`Informe o nome da ${catalogo.rotulo}.`);
   if (!usuario?.uid) throw new Error("Sessão de usuário não identificada.");
+  const conversaoSalva = normalizarConversao(tipo, valor, conversao);
 
   try {
     const existentes = await listarOpcoesCatalogo(tipo);
@@ -38,7 +39,8 @@ export async function criarOpcaoCatalogo(tipo, nome, usuario) {
     await setDoc(doc(db, catalogo.colecao, id), {
       nome: valor,
       createdAt: serverTimestamp(),
-      createdBy: usuario.uid
+      createdBy: usuario.uid,
+      ...conversaoSalva
     });
     return valor;
   } catch (erro) {
@@ -60,6 +62,8 @@ export async function listarEntradasCatalogo(tipo) {
     return [{
       id: `${PREFIXO_PADRAO}${defaultId}`,
       nome: salvo?.nome || nomeOriginal,
+      fatorConversao: salvo?.fatorConversao,
+      unidadeBase: salvo?.unidadeBase,
       padrao: true,
       persistida: Boolean(salvo),
       defaultId
@@ -67,13 +71,13 @@ export async function listarEntradasCatalogo(tipo) {
   });
   const personalizadas = documentos
     .filter((item) => !item.defaultId)
-    .map((item) => ({ id: item.id, nome: item.nome, padrao: false, persistida: true }));
+    .map((item) => ({ id: item.id, nome: item.nome, fatorConversao: item.fatorConversao, unidadeBase: item.unidadeBase, padrao: false, persistida: true }));
 
   return [...padroes, ...personalizadas]
     .sort((a, b) => compararAlfabeticamente(a.nome, b.nome));
 }
 
-export async function alterarOpcaoCatalogo(tipo, id, nome, usuario) {
+export async function alterarOpcaoCatalogo(tipo, id, nome, usuario, conversao = {}) {
   const catalogo = obterCatalogo(tipo);
   const valor = textoLimpo(nome, catalogo.maximo);
   if (!valor) throw new Error(`Informe o nome da ${catalogo.rotulo}.`);
@@ -82,6 +86,7 @@ export async function alterarOpcaoCatalogo(tipo, id, nome, usuario) {
   const entradas = await listarEntradasCatalogo(tipo);
   const entrada = entradas.find((item) => item.id === id);
   if (!entrada) throw new Error("Essa opção não foi encontrada.");
+  const conversaoSalva = normalizarConversao(tipo, valor, conversao);
   if (entradas.some((item) => item.id !== id && normalizar(item.nome) === normalizar(valor))) {
     throw new Error(`Essa ${catalogo.rotulo} já existe.`);
   }
@@ -99,16 +104,25 @@ export async function alterarOpcaoCatalogo(tipo, id, nome, usuario) {
       defaultId: entrada.defaultId,
       ativa: true,
       createdAt: serverTimestamp(),
-      createdBy: usuario.uid
+      createdBy: usuario.uid,
+      ...conversaoSalva
     });
   } else {
-    batch.update(referencia, entrada.padrao ? { nome: valor, ativa: true } : { nome: valor });
+    batch.update(referencia, {
+      ...(entrada.padrao ? { nome: valor, ativa: true } : { nome: valor }),
+      fatorConversao: conversaoSalva.fatorConversao ?? deleteField(),
+      unidadeBase: conversaoSalva.unidadeBase ?? deleteField()
+    });
   }
   usados.forEach((item) => batch.update(item.ref, {
     [campo]: valor,
     updatedAt: serverTimestamp(),
     updatedBy: usuario.uid
   }));
+  if (tipo === "unidades") {
+    entradas.filter((item) => item.persistida && item.id !== id && normalizar(item.unidadeBase) === normalizar(entrada.nome))
+      .forEach((item) => batch.update(doc(db, catalogo.colecao, item.id), { unidadeBase: valor }));
+  }
   await batch.commit();
 }
 
@@ -144,6 +158,19 @@ function obterCatalogo(tipo) {
   const catalogo = catalogos[tipo];
   if (!catalogo) throw new Error("Tipo de catálogo inválido.");
   return catalogo;
+}
+
+function normalizarConversao(tipo, nome, dados = {}) {
+  if (tipo !== "unidades") return {};
+  const bruto = String(dados.fatorConversao ?? "").trim();
+  const unidadeBase = textoLimpo(dados.unidadeBase, 12);
+  if (!bruto && !unidadeBase) return {};
+  const fatorConversao = Number(bruto);
+  if (!bruto || !unidadeBase || !Number.isFinite(fatorConversao) || fatorConversao <= 0 || fatorConversao > 1000000000) {
+    throw new Error("Informe um fator maior que zero e a unidade que ele representa.");
+  }
+  if (normalizar(nome) === normalizar(unidadeBase)) throw new Error("A unidade base precisa ser diferente da unidade cadastrada.");
+  return { fatorConversao, unidadeBase };
 }
 
 function normalizar(valor) {

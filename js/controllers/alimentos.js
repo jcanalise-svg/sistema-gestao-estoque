@@ -9,6 +9,8 @@ import { mostrarToast } from "../views/toast.js";
 import { dadosDoFormulario, formularioValido, definirCarregando } from "../views/formularios.js";
 import { ordenarAlfabeticamente } from "../utils/ordenacao.js";
 import { temPermissao } from "../utils/permissoes.js";
+import { abrirImportacaoCatalogo } from "./importarCatalogo.js";
+import { baixarModeloPlanilha } from "../utils/modeloPlanilha.js";
 
 export async function renderizar(container, contexto) {
   container.innerHTML = '<div class="page-loading">Carregando alimentos...</div>';
@@ -20,10 +22,18 @@ export async function renderizar(container, contexto) {
     const podeEditar = temPermissao(contexto.perfil, "alimentos_edit");
     const podeExcluir = temPermissao(contexto.perfil, "alimentos_delete");
     container.innerHTML = `
-      <section class="page-toolbar"><div><h2>Cadastro de alimentos</h2><p>Gerencie os itens e seus parâmetros mínimos.</p></div><div class="toolbar-actions">${podeExcluir ? '<button class="button button-danger-ghost" id="limpar-alimentos">Limpar cadastro</button>' : ""}${podeCriar ? '<button class="button button-primary" id="novo-alimento">＋ Novo alimento</button>' : ""}</div></section>
+      <section class="page-toolbar"><div><h2>Cadastro de alimentos</h2><p>Gerencie os itens e seus parâmetros mínimos.</p></div><div class="toolbar-actions">${podeExcluir ? '<button class="button button-danger-ghost" id="limpar-alimentos">Limpar cadastro</button>' : ""}${podeCriar ? '<button class="button button-secondary" id="importar-catalogo">⇧ Importar catálogo de alimentos</button><button class="button button-secondary" id="baixar-modelo-catalogo">⇩ Baixar modelo</button><button class="button button-primary" id="novo-alimento">＋ Novo alimento</button>' : ""}</div></section>
       <section class="panel"><div class="filter-row"><label class="search-field"><span>⌕</span><input id="busca-alimento" type="search" placeholder="Buscar por nome ou categoria" aria-label="Buscar alimentos"></label><span class="result-count">${alimentos.length} item(ns)</span></div>
       <div id="tabela-alimentos">${montarTabela(alimentos, saldo, podeEditar, podeExcluir)}</div></section>`;
     container.querySelector("#novo-alimento")?.addEventListener("click", () => abrirFormulario(null, [], contexto, container));
+    container.querySelector("#importar-catalogo")?.addEventListener("click", () => abrirImportacaoCatalogo(alimentos, contexto, () => renderizar(container, contexto)));
+    container.querySelector("#baixar-modelo-catalogo")?.addEventListener("click", async (evento) => {
+      const botao = evento.currentTarget;
+      botao.disabled = true;
+      try { await baixarModeloPlanilha("catalogo"); }
+      catch (erro) { mostrarToast(`Não foi possível baixar o modelo: ${erro.message}`, "erro"); }
+      finally { botao.disabled = false; }
+    });
     container.querySelector("#limpar-alimentos")?.addEventListener("click", async () => {
       if (!podeExcluir) return;
       const confirmar = window.confirm("Isso excluirá permanentemente todos os cadastros de alimentos. Lotes e movimentações continuarão no histórico, mas deixarão de mostrar o nome do alimento. Deseja continuar?");

@@ -48,3 +48,16 @@
   .page-container { padding-left:12px; padding-right:12px; }
   .bottom-nav-link small { font-size:.58rem; }
 }
+
+/* O painel de módulos não mostra uma navegação de módulo ainda não aberto. */
+.app-shell.module-landing { grid-template-columns:minmax(0,1fr); padding-bottom:0; }
+.app-shell.module-landing .sidebar,.app-shell.module-landing .bottom-nav { display:none; }
+@media (max-width:900px) {
+  .app-shell:not(.module-landing) { padding-bottom:0; }
+  .app-shell:not(.module-landing) .sidebar { display:flex; position:static; height:auto; min-height:0; padding:8px 12px; border-right:0; border-bottom:1px solid var(--line); }
+  .app-shell:not(.module-landing) .sidebar-brand,.app-shell:not(.module-landing) .sidebar-footer { display:none; }
+  .app-shell:not(.module-landing) .side-nav { display:flex; overflow-x:auto; gap:6px; margin:0; scrollbar-width:thin; }
+  .app-shell:not(.module-landing) .side-nav .nav-section-label { display:none; }
+  .app-shell:not(.module-landing) .side-nav .nav-link { flex:none; white-space:nowrap; padding:9px 11px; font-size:.8rem; }
+  .app-shell:not(.module-landing) .bottom-nav { display:none; }
+}

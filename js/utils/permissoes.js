@@ -57,10 +57,33 @@ export const GRUPOS_PERMISSOES = Object.freeze([
       ["relatorios_view", "Consultar relatórios"],
       ["relatorios_export", "Imprimir e exportar relatórios"]
     ]
+  },
+  {
+    titulo: "Fichas técnicas e produção",
+    itens: [
+      ["ftp_view", "Consultar fichas e planejamentos de produção"],
+      ["ftp_manage", "Criar, editar, duplicar e inativar fichas técnicas"],
+      ["ftp_plan", "Planejar produção e consultar disponibilidade dos ingredientes"]
+    ]
+  },
+  {
+    titulo: "Referências bibliográficas de FC e IC",
+    itens: [
+      ["ftp_referencias_view", "Consultar tabelas de fatores de correção e índices de cocção"],
+      ["ftp_referencias_manage", "Adicionar, editar, importar e inativar referências de FC e IC"]
+    ]
+  },
+  {
+    titulo: "Planejamento de cardápios",
+    itens: [
+      ["cardapios_view", "Consultar planejamento de cardápios"],
+      ["cardapios_manage", "Criar, editar e inativar planejamentos de cardápios"]
+    ]
   }
 ]);
 
-const PERMISSOES_NUTRICIONISTA_LEGADO = new Set(CHAVES_PERMISSOES);
+const PERMISSOES_NUTRICIONISTA_LEGADO = new Set(CHAVES_PERMISSOES.filter((chave) => !["ftp_view", "ftp_manage", "ftp_plan", "ftp_referencias_view", "ftp_referencias_manage", "cardapios_view", "cardapios_manage"].includes(chave)));
+const CHAVES_PERMISSOES_NUTRICIONISTA = CHAVES_PERMISSOES.filter((chave) => !["ftp_view", "ftp_manage", "ftp_plan", "ftp_referencias_view", "ftp_referencias_manage", "cardapios_view", "cardapios_manage"].includes(chave));
 
 export const PERMISSOES_TELAS = Object.freeze({
   "visao-geral": "dashboard_view",
@@ -69,13 +92,19 @@ export const PERMISSOES_TELAS = Object.freeze({
   "conferencia-recebimento": "recebimentos_view",
   movimentacoes: "movimentacoes_view",
   cadastros: "catalogos_view",
-  relatorios: "relatorios_view"
+  relatorios: "relatorios_view",
+  "fichas-tecnicas": "ftp_view",
+  "planejamento-cardapios": "cardapios_view",
+  "referencias-ftp": "ftp_referencias_view"
 });
 
 export function permissoesPadraoPorCargo(cargo) {
   const permissoes = { ...PERMISSOES_PADRAO };
-  if (cargo === "Gestor" || cargo === "Nutricionista") {
+  if (cargo === "Gestor") {
     return Object.fromEntries(CHAVES_PERMISSOES.map((chave) => [chave, true]));
+  }
+  if (cargo === "Nutricionista") {
+    return Object.fromEntries(CHAVES_PERMISSOES.map((chave) => [chave, CHAVES_PERMISSOES_NUTRICIONISTA.includes(chave)]));
   }
   if (cargo === "Estoquista") {
     ["estoque_view", "recebimentos_view", "recebimentos_create", "recebimentos_conferir", "recebimentos_encerrar"]

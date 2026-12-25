@@ -1,7 +1,7 @@
 import { salvarAlimento } from "../models/alimentos.js";
 import { criarLote } from "../models/lotes.js";
 import { listarOpcoesCatalogo } from "../models/catalogos.js";
-import { lerPlanilhaEstoque } from "../utils/planilhaEstoque.js";
+import { lerPlanilhaEstoque, lerPlanilhaCatalogo } from "../utils/planilhaEstoque.js";
 import { escaparHtml } from "../utils/sanitizar.js";
 import { dataParaInput } from "../utils/datas.js";
 import { abrirModal, fecharModal } from "../views/modal.js";
@@ -33,7 +33,7 @@ export async function abrirImportacaoPlanilha(alimentos, lotes, contexto, aoConc
       <input id="arquivo-importar-estoque" type="file" accept=".xlsx,.xls,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" required>
       <label for="categoria-importar-estoque">Categoria para produtos novos</label>
       <select id="categoria-importar-estoque">${categorias.map((categoria) => `<option value="${escaparHtml(categoria)}" ${categoria === "Outros" ? "selected" : ""}>${escaparHtml(categoria)}</option>`).join("")}</select>
-      <p class="info-note">A primeira aba será lida. Linhas sem produto serão ignoradas. Linhas com apenas produto e unidade cadastram o alimento sem lote. Cada estoque inicial importado cria um lote e uma entrada no histórico.</p>
+      <p class="info-note">A primeira aba será lida. Esta importação registra lotes e saldo inicial. Linhas com apenas produto e unidade serão ignoradas; use “Importar catálogo de alimentos” na tela Alimentos para cadastrar produtos sem estoque.</p>
       <div id="resultado-importar-estoque" aria-live="polite"></div>
       <div class="modal-actions"><button type="button" class="button button-secondary" id="cancelar-importar-estoque">Cancelar</button><button type="button" class="button button-secondary" id="analisar-importar-estoque">Analisar planilha</button><button type="button" class="button button-primary" id="confirmar-importar-estoque" hidden>Importar dados</button></div>
     </form>`);
@@ -158,6 +158,8 @@ function prepararPlano(registros, alimentos, lotes) {
       ? `Corrigir: ${erros.join(" ")}`
       : duplicado
         ? "Lote já cadastrado; será ignorado."
+      : !criarLote
+        ? "Sem dados de lote; use Importar catálogo de alimentos."
         : criarAlimento
           ? criarLote ? "Novo alimento e lote" : "Novo alimento"
           : criarLote ? unidadeDiferente ? "Produto existente; unidade atual será mantida" : "Produto existente; novo lote"
@@ -168,7 +170,7 @@ function prepararPlano(registros, alimentos, lotes) {
       alimentoExistente: alimentosPorNome.get(chaveProduto) || null,
       criarAlimento,
       criarLote: Boolean(criarLote && !duplicado),
-      statusImportavel: !erros.length && (criarAlimento || (criarLote && !duplicado)),
+      statusImportavel: !erros.length && criarLote && !duplicado,
       status
     };
   });
@@ -188,8 +190,9 @@ function normalizar(valor) {
 function montarPrevia(plano) {
   const importaveis = plano.filter((item) => item.statusImportavel).length;
   const erros = plano.filter((item) => item.erros.length).length;
+  const ignoradas = plano.length - importaveis - erros;
   const exibidos = plano.slice(0, 100);
-  return `<p class="info-note">${plano.length} linha(s) reconhecida(s), ${importaveis} pronta(s) para importar, ${erros} com erro. Produtos existentes não serão alterados. Lotes repetidos serão ignorados.</p>
+  return `<p class="info-note">${plano.length} linha(s) reconhecida(s), ${importaveis} pronta(s) para importar, ${ignoradas} ignorada(s), ${erros} com erro. Produtos existentes não serão alterados. Lotes repetidos serão ignorados.</p>
     ${plano.length > exibidos.length ? `<p class="muted">Prévia das primeiras ${exibidos.length} linhas; a importação considera todas.</p>` : ""}
     <div class="table-wrap import-preview-wrap"><table class="data-table import-preview"><thead><tr><th>Linha</th><th>Produto</th><th>Un.</th><th>Lote</th><th>Fabricação</th><th>Validade</th><th>Estoque</th><th>Resultado</th></tr></thead><tbody>${exibidos.map((item) => `<tr><td>${item.linha}</td><td>${escaparHtml(item.nome)}</td><td>${escaparHtml(item.unidade)}</td><td>${escaparHtml(item.lote || "—")}</td><td>${escaparHtml(item.dataFabricacao || "—")}</td><td>${escaparHtml(item.validade || "—")}</td><td>${item.quantidade ?? "—"}</td><td>${escaparHtml(item.status)}</td></tr>`).join("")}</tbody></table></div>`;
 }

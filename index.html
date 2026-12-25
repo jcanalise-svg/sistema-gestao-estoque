@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#176b4b">
-  <meta name="description" content="Controle de estoque de alimentos por lote e validade para UAN.">
-  <title>Gestão de Estoque UAN</title>
+  <meta name="description" content="SIGUAN· Sistema de Gestão da UAN.">
+  <title>SIGUAN· Sistema de Gestão da UAN</title>
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icons/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="/icons/icon-192.png">
@@ -29,7 +29,7 @@
       <div class="login-card">
       <div class="brand brand-login">
         <img class="brand-logo" src="/images/cetep-logo.jpeg" alt="">
-        <div><strong>Gestão de Estoque UAN</strong><small>Controle seguro por lote e validade</small></div>
+        <div><strong>SIGUAN· Sistema de Gestão da UAN</strong><small>Controle seguro por lote e validade</small></div>
       </div>
       <p id="login-hint" class="muted login-hint">Entre com seu e-mail ou Google. As telas disponíveis dependem do seu cadastro e das permissões liberadas.</p>
       <form id="login-form" class="form-stack">
@@ -82,24 +82,31 @@
     </div>
   </section>
 
-  <div id="app-shell" class="app-shell hidden">
+  <div id="app-shell" class="app-shell module-landing hidden">
     <aside class="sidebar" aria-label="Menu principal">
       <div class="brand sidebar-brand">
         <img class="brand-logo" src="/images/cetep-logo.jpeg" alt="">
-        <div><strong>Estoque UAN</strong><small>Gestão de alimentos</small></div>
+        <div><strong>SIGUAN· Sistema de Gestão da UAN</strong><small>Gestão de alimentos</small></div>
       </div>
       <nav class="side-nav">
-        <div class="nav-section-label">Operação</div>
-        <button type="button" class="nav-link" data-page="alimentos" data-permission="alimentos_view"><span>◈</span> Alimentos</button>
-        <button type="button" class="nav-link" data-page="estoque-por-lote" data-permission="estoque_view"><span>▤</span> Estoque por lote</button>
-        <button type="button" class="nav-link" data-page="conferencia-recebimento" data-permission="recebimentos_view"><span>▣</span> Conferência de recebimento</button>
-        <button type="button" class="nav-link" data-page="movimentacoes" data-permission="movimentacoes_view"><span>↕</span> Movimentações</button>
-        <button type="button" class="nav-link is-active" data-page="visao-geral" data-permission="dashboard_view"><span>▦</span> Visão geral</button>
-        <div class="nav-section-label nav-section-spaced">Gestão</div>
-        <button type="button" class="nav-link" data-page="cadastros" data-permission="catalogos_view"><span>▣</span> Categorias e unidades</button>
-        <button type="button" class="nav-link" data-page="desenvolvedores" data-manager-only><span>♙</span> Equipe de desenvolvedores</button>
-        <button type="button" class="nav-link" data-page="funcionarios" data-manager-only><span>♙</span> Funcionários</button>
-        <button type="button" class="nav-link" data-page="relatorios" data-permission="relatorios_view"><span>▥</span> Relatórios</button>
+        <div class="nav-section-label" data-module-label="sistema">Sistema</div>
+        <button type="button" class="nav-link is-active" data-page="painel-modulos"><span>▦</span> Voltar aos módulos</button>
+        <button type="button" class="nav-link" data-page="fluxograma" data-module="sistema"><span>⇢</span> Fluxograma do sistema</button>
+        <div class="nav-section-label nav-section-spaced" data-module-label="estoque">Controle de Estoque</div>
+        <button type="button" class="nav-link" data-page="alimentos" data-module="estoque" data-permission="alimentos_view"><span>◈</span> Alimentos</button>
+        <button type="button" class="nav-link" data-page="estoque-por-lote" data-module="estoque" data-permission="estoque_view"><span>▤</span> Estoque por lote</button>
+        <button type="button" class="nav-link" data-page="conferencia-recebimento" data-module="estoque" data-permission="recebimentos_view"><span>▣</span> Conferência de recebimento</button>
+        <button type="button" class="nav-link" data-page="movimentacoes" data-module="estoque" data-permission="movimentacoes_view"><span>↕</span> Movimentações</button>
+        <button type="button" class="nav-link" data-page="cadastros" data-module="estoque" data-permission="catalogos_view"><span>▣</span> Categorias e unidades</button>
+        <button type="button" class="nav-link" data-page="relatorios" data-module="estoque" data-permission="relatorios_view"><span>▥</span> Relatórios de estoque</button>
+        <div class="nav-section-label nav-section-spaced" data-module-label="ftp">Fichas Técnicas</div>
+        <button type="button" class="nav-link" data-page="fichas-tecnicas" data-module="ftp" data-permission="ftp_view"><span>▧</span> Fichas técnicas</button>
+        <button type="button" class="nav-link" data-page="referencias-ftp" data-module="ftp" data-permission="ftp_referencias_view"><span>◉</span> Referências FC e IC</button>
+        <div class="nav-section-label nav-section-spaced" data-module-label="cardapios">Planejamento de Cardápios</div>
+        <button type="button" class="nav-link" data-page="planejamento-cardapios" data-module="cardapios" data-permission="cardapios_view"><span>▦</span> Cardápios</button>
+        <div class="nav-section-label nav-section-spaced" data-module-label="gestao">Administração de acesso</div>
+        <button type="button" class="nav-link" data-page="funcionarios" data-module="gestao" data-manager-only><span>♙</span> Funcionários e permissões</button>
+        <button type="button" class="nav-link" data-page="desenvolvedores" data-module="gestao" data-manager-only><span>♙</span> Equipe de desenvolvedores</button>
       </nav>
       <div class="sidebar-footer">
         <div class="user-mini"><span class="avatar" id="user-avatar" data-avatar-display>U</span><div><strong id="user-name">Usuário</strong><small id="user-role">Funcionário</small></div></div>
@@ -109,24 +116,16 @@
     <div class="main-column">
       <header class="topbar">
         <div><p class="eyebrow">UNIDADE DE ALIMENTAÇÃO E NUTRIÇÃO</p><h1 id="page-heading">Visão geral</h1></div>
-        <div class="topbar-user"><span id="topbar-user-name">Usuário</span><button id="notifications-button" type="button" class="button button-secondary button-small notifications-button" aria-label="Ativar alertas de validade" aria-pressed="false" hidden><span aria-hidden="true">🔔</span><span class="notification-label">Ativar avisos</span></button><span class="avatar avatar-small" id="topbar-avatar" data-avatar-display>U</span><button id="profile-button" type="button" class="button button-secondary button-small">Perfil</button><button id="change-password-button" type="button" aria-label="Alterar senha" class="button button-secondary button-small account-security-button">Senha</button><button id="logout-button" type="button" class="button button-secondary button-small">↪ Sair</button></div>
+        <div class="topbar-user"><span id="topbar-user-name">Usuário</span><button id="notifications-button" type="button" class="button button-secondary button-small notifications-button" aria-label="Ativar alertas de validade" aria-pressed="false" hidden><span aria-hidden="true">🔔</span><span class="notification-label">Ativar avisos</span></button><span class="avatar avatar-small" id="topbar-avatar" data-avatar-display>U</span><button type="button" class="button button-secondary button-small hidden" data-page="fluxograma" data-global-page="fluxograma">Fluxograma</button><button type="button" class="button button-secondary button-small hidden" data-page="funcionarios" data-global-page="gestao">Equipe</button><button id="profile-button" type="button" class="button button-secondary button-small">Perfil</button><button id="change-password-button" type="button" aria-label="Alterar senha" class="button button-secondary button-small account-security-button">Senha</button><button id="logout-button" type="button" class="button button-secondary button-small">↪ Sair</button></div>
       </header>
       <main id="page-container" class="page-container" tabindex="-1">
         <div class="page-loading">Carregando...</div>
       </main>
-      <footer class="app-footer">CETEP Bacia do Jacuípe · Gestão de Estoque UAN</footer>
+      <footer class="app-footer">CETEP Bacia do Jacuípe · SIGUAN· Sistema de Gestão da UAN</footer>
     </div>
 
     <nav class="bottom-nav" aria-label="Navegação inferior">
-      <button type="button" class="bottom-nav-link" aria-label="Alimentos" data-page="alimentos" data-permission="alimentos_view"><span>◈</span><small>Itens</small></button>
-      <button type="button" class="bottom-nav-link" aria-label="Categorias e unidades" data-page="cadastros" data-permission="catalogos_view"><span>▣</span><small>Cad.</small></button>
-      <button type="button" class="bottom-nav-link" aria-label="Equipe de desenvolvedores" data-page="desenvolvedores" data-manager-only><span>♙</span><small>Dev.</small></button>
-      <button type="button" class="bottom-nav-link" aria-label="Estoque por lote" data-page="estoque-por-lote" data-permission="estoque_view"><span>▤</span><small>Lotes</small></button>
-      <button type="button" class="bottom-nav-link" aria-label="Conferência de recebimento" data-page="conferencia-recebimento" data-permission="recebimentos_view"><span>▣</span><small>Receb.</small></button>
-      <button type="button" class="bottom-nav-link" aria-label="Funcionários" data-page="funcionarios" data-manager-only><span>♙</span><small>Equipe</small></button>
-      <button type="button" class="bottom-nav-link" aria-label="Movimentações" data-page="movimentacoes" data-permission="movimentacoes_view"><span>↕</span><small>Hist.</small></button>
-      <button type="button" class="bottom-nav-link" aria-label="Relatórios" data-page="relatorios" data-permission="relatorios_view"><span>▥</span><small>Dados</small></button>
-      <button type="button" class="bottom-nav-link is-active" aria-label="Visão geral" data-page="visao-geral" data-permission="dashboard_view"><span>▦</span><small>Início</small></button>
+      <button type="button" class="bottom-nav-link is-active" aria-label="Voltar aos módulos" data-page="painel-modulos"><span>▦</span><small>Módulos</small></button>
     </nav>
   </div>
 

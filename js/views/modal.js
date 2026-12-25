@@ -12,11 +12,13 @@ dialog?.addEventListener("click", (evento) => {
 export function abrirModal(nome, html) {
   titulo.textContent = nome;
   conteudo.innerHTML = html;
+  dialog.classList.toggle("modal-large", Boolean(conteudo.querySelector("#form-ftp")));
   if (!dialog.open) dialog.showModal();
   conteudo.querySelector("input, select, textarea, button")?.focus();
 }
 
 export function fecharModal() {
   if (dialog?.open) dialog.close();
+  dialog?.classList.remove("modal-large");
   conteudo.innerHTML = "";
 }

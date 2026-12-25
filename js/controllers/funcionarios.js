@@ -1,6 +1,6 @@
 import { listarFuncionarios, atualizarFuncionario, definirStatusFuncionario, removerFuncionario } from "../models/funcionarios.js";
 import { CARGOS_PADRAO, STATUS_USUARIO } from "../config.js";
-import { GRUPOS_PERMISSOES, podeAdministrarEquipe, permissoesPadraoPorCargo, permissoesEfetivas } from "../utils/permissoes.js";
+import { GRUPOS_PERMISSOES, podeAdministrarEquipe, permissoesEfetivas } from "../utils/permissoes.js";
 import { escaparHtml } from "../utils/sanitizar.js";
 import { abrirModal, fecharModal } from "../views/modal.js";
 import { mostrarToast } from "../views/toast.js";
@@ -22,13 +22,13 @@ export async function renderizar(container, contexto) {
     const emailsDuplicados = new Set([...contagemEmails].filter(([, quantidade]) => quantidade > 1).map(([email]) => email));
     const uidAtual = contexto.usuario.uid;
     const perfilDaSessao = funcionarios.find((item) => item.id === uidAtual) || contexto.perfil;
-    const cargoDaSessao = perfilDaSessao.role === "chefe" ? "Gestor" : perfilDaSessao.cargo || "Funcionário";
+    const cargoDaSessao = perfilDaSessao.role === "chefe" ? "Gestor" : normalizarCargo(perfilDaSessao.cargo || "Administrador");
     const papelDaSessao = perfilDaSessao.role === "chefe" ? "Gestor" : "Funcionário";
     const pendentes = funcionarios.filter((item) => item.status === STATUS_USUARIO.pendente).length;
     const textoPendentes = pendentes === 0 ? "Nenhuma solicitação pendente." : pendentes === 1 ? "1 solicitação pendente." : `${pendentes} solicitações pendentes.`;
     container.innerHTML = `<section class="page-toolbar"><div><h2>Equipe, cargos e permissões</h2><p>${textoPendentes} Configure cada tela e ação antes de aprovar um usuário.</p></div><button type="button" class="button button-secondary" id="atualizar-funcionarios">Atualizar lista</button></section>
       <section class="info-note active-profile-note"><strong>Perfil desta sessão</strong><span>${escaparHtml(perfilDaSessao.nome || contexto.usuario.nome || "Sem nome")} · ${escaparHtml(perfilDaSessao.email || contexto.usuario.email || "E-mail não informado")}</span><span>Cargo: ${escaparHtml(cargoDaSessao)} · Acesso do sistema: ${escaparHtml(papelDaSessao)} · Status: ${escaparHtml(rotuloStatus(perfilDaSessao.status))}</span><code>UID: ${escaparHtml(uidAtual)}</code></section>
-      <section class="info-note permission-explanation">Nutricionista começa com as permissões operacionais; Estoquista começa com consulta ao estoque e recebimento/conferência. O Gestor pode personalizar cada acesso. A equipe, os desenvolvedores e a administração técnica permanecem exclusivos do Gestor.</section>
+      <section class="info-note permission-explanation">O cargo identifica a função; os acessos são definidos separadamente pelas permissões abaixo. Selecionar um cargo não libera funções automaticamente. A equipe, os desenvolvedores e a administração técnica permanecem exclusivos do Gestor.</section>
       ${emailsDuplicados.size ? '<section class="warning-note duplicate-account-warning">Há e-mails repetidos. A identificação “Conta atual” e o UID mostram qual perfil pertence à sessão autenticada. Confira esses dados antes de excluir qualquer cadastro.</section>' : ""}
       <section class="panel"><div class="filter-row"><label class="search-field"><span>⌕</span><input type="search" id="busca-funcionario" placeholder="Buscar por nome ou e-mail" aria-label="Buscar funcionários"></label><span class="result-count">${funcionarios.length} cadastro(s)</span></div><div id="tabela-funcionarios">${montarTabela(funcionarios, uidAtual, emailsDuplicados)}</div></section>`;
     container.querySelector("#atualizar-funcionarios").addEventListener("click", () => renderizar(container, contexto));
@@ -48,7 +48,7 @@ export async function renderizar(container, contexto) {
 function montarTabela(lista, uidAtual, emailsDuplicados) {
   if (!lista.length) return '<div class="empty-state"><span>♙</span><p>Nenhum usuário encontrado.</p></div>';
   const rows = lista.map((item) => {
-    const cargo = item.role === "chefe" ? "Gestor" : item.cargo || "—";
+    const cargo = item.role === "chefe" ? "Gestor" : normalizarCargo(item.cargo || "Administrador");
     const emailDuplicado = emailsDuplicados.has(item.email.trim().toLocaleLowerCase("pt-BR"));
     const perfilAtual = item.id === uidAtual;
     return `<tr class="${perfilAtual ? "active-profile-row" : ""}"><td><strong>${escaparHtml(item.nome || "Sem nome")}</strong><small class="cell-subtitle">${escaparHtml(item.email)}</small><small class="employee-uid">UID: <code>${escaparHtml(item.id)}</code></small>${perfilAtual ? '<span class="status-pill status-ok">Conta atual</span>' : ""}${emailDuplicado ? '<span class="status-pill status-warning">E-mail duplicado</span>' : ""}</td><td>${escaparHtml(item.setor || "—")}</td><td>${escaparHtml(cargo)}</td><td><span class="status-pill ${classeStatus(item.status)}">${rotuloStatus(item.status)}</span></td><td><div class="table-actions">${item.status === STATUS_USUARIO.pendente ? `<button class="button button-small button-secondary" data-edit="${escaparHtml(item.id)}">Cargo e acessos</button><button class="button button-small button-primary" data-approve="${escaparHtml(item.id)}">Aprovar</button><button class="button button-small button-danger-ghost" data-reject="${escaparHtml(item.id)}">Recusar</button>` : `<button class="button button-small button-secondary" data-edit="${escaparHtml(item.id)}">Editar acessos</button>`}${item.status === STATUS_USUARIO.aprovado ? `<button class="button button-small button-danger-ghost" data-block="${escaparHtml(item.id)}">Bloquear</button>` : item.status === STATUS_USUARIO.bloqueado ? `<button class="button button-small button-secondary" data-unblock="${escaparHtml(item.id)}">Desbloquear</button>` : ""}<button class="button button-small button-danger-ghost" data-remove="${escaparHtml(item.id)}">Excluir cadastro</button></div></td></tr>`;
@@ -78,22 +78,21 @@ async function alterarStatus(uid, status, container, contexto) {
 
 function abrirFormulario(funcionario, container, contexto) {
   if (!funcionario) return;
-  const cargoAtual = funcionario.role === "chefe" ? "Gestor" : funcionario.cargo || "";
-  const cargoEhPadrao = CARGOS_PADRAO.includes(cargoAtual);
-  const cargoSelecionado = cargoEhPadrao ? cargoAtual : "Personalizado";
+  const cargoAtual = funcionario.role === "chefe" ? "Gestor" : normalizarCargo(funcionario.cargo);
+  const cargoSelecionado = CARGOS_PADRAO.includes(cargoAtual) ? cargoAtual : "Administrador";
+  const cargosDisponiveis = CARGOS_PADRAO;
   const permissoes = permissoesEfetivas(funcionario);
-  const opcoesCargo = CARGOS_PADRAO.map((cargo) => `<option value="${escaparHtml(cargo)}" ${cargoSelecionado === cargo ? "selected" : ""}>${escaparHtml(cargo)}</option>`).join("");
+  const opcoesCargo = cargosDisponiveis.map((cargo) => `<option value="${escaparHtml(cargo)}" ${cargoSelecionado === cargo ? "selected" : ""}>${escaparHtml(cargo)}</option>`).join("");
   const grupos = GRUPOS_PERMISSOES.map((grupo, indice) => `<fieldset class="permission-group"><legend>${escaparHtml(grupo.titulo)}</legend><div class="permission-list">${grupo.itens.map(([chave, titulo]) => `<label class="checkbox-row"><input type="checkbox" name="perm_${chave}" data-capability="${chave}" ${permissoes[chave] === true ? "checked" : ""}><span>${escaparHtml(titulo)}</span></label>`).join("")}</div></fieldset>`).join("");
   abrirModal("Cargo, função e permissões", `<form id="form-funcionario" class="form-stack">
     <label for="func-nome">Nome completo *</label><input id="func-nome" name="nome" required maxlength="120" value="${escaparHtml(funcionario.nome)}">
     <label for="func-email">E-mail de acesso</label><input id="func-email" name="email" type="email" required maxlength="160" value="${escaparHtml(funcionario.email)}" readonly><small class="muted">O e-mail de login é gerenciado no Firebase Authentication.</small>
     <div class="form-grid"><div><label for="func-setor">Setor</label><input id="func-setor" name="setor" maxlength="80" value="${escaparHtml(funcionario.setor)}"></div><div><label for="func-cargo">Cargo / função *</label><select id="func-cargo" name="cargoPreset" required>${opcoesCargo}</select></div></div>
-    <div id="cargo-personalizado-wrap" ${cargoSelecionado === "Personalizado" ? "" : "hidden"}><label for="func-cargo-personalizado">Descreva o cargo / função *</label><input id="func-cargo-personalizado" name="cargoPersonalizado" maxlength="80" value="${cargoSelecionado === "Personalizado" ? escaparHtml(cargoAtual) : ""}"></div>
     <div class="form-grid"><div><label for="func-matricula">Matrícula</label><input id="func-matricula" name="matricula" maxlength="40" value="${escaparHtml(funcionario.matricula)}"></div><div><label for="func-telefone">Telefone / WhatsApp</label><input id="func-telefone" name="telefone" maxlength="30" value="${escaparHtml(funcionario.telefone)}"></div></div>
     <label for="func-admissao">Data de admissão</label><input id="func-admissao" name="dataAdmissao" type="date" value="${escaparHtml(funcionario.dataAdmissao)}">
     <label for="func-observacoes">Observações</label><textarea id="func-observacoes" name="observacoes" rows="2" maxlength="500">${escaparHtml(funcionario.observacoes)}</textarea>
     <div class="form-separator"></div><h3>Telas e funcionalidades</h3>
-    <p class="info-note">Selecione o cargo para aplicar uma sugestão. Acessar a tela de conferência também permite conferir produtos; criar e encerrar notas são permissões separadas.</p>
+    <p class="info-note">O cargo não concede acesso por si só; configure as telas e ações na matriz abaixo. Acessar a tela de conferência também permite conferir produtos; criar e encerrar notas são permissões separadas.</p>
     <div id="matriz-permissoes" class="permission-groups">${grupos}</div>
     <section class="permission-fixed"><strong>Exclusivo do Gestor</strong><span>Gerenciar usuários e permissões; gerenciar a equipe de desenvolvedores; acessar backup e exclusão do banco.</span></section>
     <section class="permission-fixed"><strong>Disponível para cada usuário</strong><span>Editar o próprio perfil, senha e anotações pessoais.</span></section>
@@ -102,8 +101,6 @@ function abrirFormulario(funcionario, container, contexto) {
 
   const form = document.getElementById("form-funcionario");
   const cargoInput = form.querySelector("#func-cargo");
-  const cargoOutro = form.querySelector("#func-cargo-personalizado");
-  const cargoWrap = form.querySelector("#cargo-personalizado-wrap");
   const checkboxes = [...form.querySelectorAll("[data-capability]")];
   const dependencias = {
     alimentos_create: "alimentos_view", alimentos_edit: "alimentos_view", alimentos_delete: "alimentos_view",
@@ -111,7 +108,10 @@ function abrirFormulario(funcionario, container, contexto) {
     recebimentos_create: "recebimentos_view", recebimentos_conferir: "recebimentos_view", recebimentos_encerrar: "recebimentos_view",
     movimentacoes_create: "movimentacoes_view", movimentacoes_edit: "movimentacoes_view", movimentacoes_delete: "movimentacoes_view", movimentacoes_export: "movimentacoes_view",
     catalogos_create: "catalogos_view", catalogos_edit: "catalogos_view", catalogos_delete: "catalogos_view",
-    relatorios_export: "relatorios_view"
+    relatorios_export: "relatorios_view",
+    ftp_manage: "ftp_view", ftp_plan: "ftp_view",
+    ftp_referencias_manage: "ftp_referencias_view",
+    cardapios_manage: "cardapios_view"
   };
   const aplicarDependencias = (origem) => {
     if (origem && dependencias[origem.dataset.capability] && origem.checked) {
@@ -130,26 +130,22 @@ function abrirFormulario(funcionario, container, contexto) {
     }
   };
   checkboxes.forEach((caixa) => caixa.addEventListener("change", () => aplicarDependencias(caixa)));
-  const aplicarCargo = (cargo, sobrescrever) => {
-    const preset = permissoesPadraoPorCargo(cargo);
+  const aplicarCargo = (cargo) => {
     checkboxes.forEach((caixa) => {
-      if (sobrescrever) caixa.checked = preset[caixa.dataset.capability] === true;
       caixa.disabled = cargo === "Gestor";
       if (cargo === "Gestor") caixa.checked = true;
     });
     aplicarDependencias();
-    cargoWrap.hidden = cargo !== "Personalizado";
-    cargoOutro.required = cargo === "Personalizado";
   };
-  aplicarCargo(cargoSelecionado, false);
-  cargoInput.addEventListener("change", () => aplicarCargo(cargoInput.value, true));
+  aplicarCargo(cargoSelecionado);
+  cargoInput.addEventListener("change", () => aplicarCargo(cargoInput.value));
   form.querySelector("#cancelar-func").addEventListener("click", fecharModal);
   form.addEventListener("submit", async (evento) => {
     evento.preventDefault();
     if (!formularioValido(form)) return;
     const dados = dadosDoFormulario(form);
     aplicarDependencias();
-    dados.cargo = cargoInput.value === "Personalizado" ? cargoOutro.value : cargoInput.value;
+    dados.cargo = cargoInput.value;
     dados.role = cargoInput.value === "Gestor" ? "chefe" : "funcionario";
     dados.permissions = Object.fromEntries(checkboxes.map((caixa) => [caixa.dataset.capability, caixa.checked]));
     const botao = form.querySelector('[type="submit"]');
@@ -165,6 +161,20 @@ function abrirFormulario(funcionario, container, contexto) {
       definirCarregando(botao, false);
     }
   });
+}
+
+function normalizarCargo(cargo) {
+  const equivalencias = {
+    "Gestor ou administrador": "Administrador",
+    "Nutricionista responsável técnico": "Nutricionista",
+    "Nutricionista de produção": "Nutricionista",
+    Cozinheiros: "Cozinheiro",
+    "Auxiliares de cozinha": "Cozinheiro",
+    "Auxiliares de serviços gerais": "Cozinheiro",
+    Almoxarife: "Estoquista"
+  };
+  const normalizado = equivalencias[cargo] || cargo;
+  return CARGOS_PADRAO.includes(normalizado) ? normalizado : "Administrador";
 }
 
 function classeStatus(status) { return status === "aprovado" ? "status-ok" : status === "pendente" ? "status-warning" : "status-expired"; }

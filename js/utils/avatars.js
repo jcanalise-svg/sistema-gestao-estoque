@@ -1,10 +1,11 @@
 /* Avatares predefinidos, guardados somente no navegador do usuário. */
 export const AVATARES = Object.freeze([
-  Object.freeze({ id: "cozinha-a", nome: "Cozinheira", emoji: "👩‍🍳" }),
-  Object.freeze({ id: "cozinha-b", nome: "Cozinheiro", emoji: "👨‍🍳" }),
-  Object.freeze({ id: "nutricao", nome: "Nutrição", emoji: "🧑‍⚕️" }),
-  Object.freeze({ id: "horta", nome: "Horta", emoji: "🧑‍🌾" }),
-  Object.freeze({ id: "equipe", nome: "Equipe", emoji: "🧑‍💼" })
+  Object.freeze({ id: "administrador", nome: "Administrador", emoji: "🧑‍💻" }),
+  Object.freeze({ id: "nutricionista", nome: "Nutricionista", emoji: "🧑‍⚕️" }),
+  Object.freeze({ id: "estoquista", nome: "Estoquista", emoji: "📦" }),
+  Object.freeze({ id: "cozinheiro", nome: "Cozinheiro", emoji: "👨‍🍳" }),
+  Object.freeze({ id: "gestor", nome: "Gestor", emoji: "🧑‍💼" }),
+  Object.freeze({ id: "fornecedor", nome: "Fornecedor", emoji: "🚚" })
 ]);
 
 const PREFIXO_CHAVE = "gestao-estoque-uan:avatar:";

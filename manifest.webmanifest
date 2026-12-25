@@ -1,7 +1,7 @@
 {
-  "name": "Gestão de Estoque UAN",
-  "short_name": "Estoque UAN",
-  "description": "Controle de estoque de alimentos por lote e validade.",
+  "name": "SIGUAN· Sistema de Gestão da UAN",
+  "short_name": "SIGUAN",
+  "description": "SIGUAN· Sistema de Gestão da UAN.",
   "lang": "pt-BR",
   "start_url": "/",
   "scope": "/",
