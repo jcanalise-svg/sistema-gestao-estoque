@@ -36,7 +36,11 @@ export function calcularIngrediente(ingrediente, unidadesCatalogo = []) {
 }
 
 export function calcularFicha(ficha, unidadesCatalogo = []) {
-  const ingredientes = (ficha.ingredientes || []).map((item) => ({ ...item, ...calcularIngrediente(item, unidadesCatalogo) }));
+  const ingredientes = (ficha.ingredientes || []).map((item) => {
+    const calculado = calcularIngrediente(item, unidadesCatalogo);
+    const fatorInformado = Number(item.fcUtilizado?.valor || item.fcManual || 0);
+    return { ...item, ...calculado, fatorCorrecao: fatorInformado > 0 ? fatorInformado : calculado.fatorCorrecao };
+  });
   const grupos = new Set(ingredientes.map((item) => grupoUnidade(item.unidade, unidadesCatalogo)));
   const unidadeBase = ingredientes[0]?.unidade || "g";
   const medidasCompativeis = grupos.size <= 1 && !grupos.has("");
@@ -66,7 +70,9 @@ export function calcularFicha(ficha, unidadesCatalogo = []) {
     : null;
   return {
     ingredientes, pesoBrutoTotal, pesoLiquidoTotal,
-    fatorCorrecaoMedio: pesoLiquidoTotal > 0 ? pesoBrutoTotal / pesoLiquidoTotal : null,
+    fatorCorrecaoMedio: pesoLiquidoTotal > 0
+      ? ingredientes.reduce((total, item) => total + Number(item.pesoLiquido || 0) * Number(item.fatorCorrecao || 0), 0) / pesoLiquidoTotal
+      : null,
     custoTotal, numeroPorcoes,
     custoPorPorcao: numeroPorcoes > 0 ? custoTotal / numeroPorcoes : 0,
     custoPorKgLitro: rendimentoBase > 0 ? custoTotal / rendimentoBase : null,

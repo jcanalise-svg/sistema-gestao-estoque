@@ -6,6 +6,7 @@ import { textoLimpo } from "../utils/sanitizar.js";
 import { dataValida } from "../utils/validacao.js";
 import { calcularConferencia, normalizarItensNota } from "../utils/conferencia.js";
 import { dataParaInput } from "../utils/datas.js";
+import { listarAlimentos } from "./alimentos.js";
 
 export async function listarNotasEntrada() {
   try {
@@ -29,13 +30,19 @@ export async function listarConferenciasNota(notaId) {
 
 export async function criarNotaEntrada(dados, itens, usuario) {
   try {
+    const numeroNota = textoLimpo(dados.numeroNota, 80);
+    if (!numeroNota) throw new Error("Informe o número da nota.");
     if (dados.dataNota && !dataValida(dados.dataNota)) throw new Error("Informe uma data válida para a nota.");
     const itensNormalizados = normalizarItensNota(itens).map((item) => ({
       ...item,
       alimentoNome: textoLimpo(item.alimentoNome, 120) || "Alimento"
     }));
+    const alimentosCadastrados = new Set((await listarAlimentos()).map((alimento) => alimento.id));
+    if (itensNormalizados.some((item) => !alimentosCadastrados.has(item.alimentoId))) {
+      throw new Error("A nota só pode incluir produtos cadastrados em Alimentos.");
+    }
     const nota = {
-      numeroNota: textoLimpo(dados.numeroNota, 80),
+      numeroNota,
       fornecedor: textoLimpo(dados.fornecedor, 120),
       dataNota: dados.dataNota,
       observacao: textoLimpo(dados.observacao, 500),

@@ -22,3 +22,13 @@
 .DS_Store
 *.log
 
+# Exportações de dados do Firebase (sensíveis)
+firebase-export-*/
+firebase-export-*.zip
+
+# Arquivos de trabalho locais
+.gitignore.save
+.agents/
+.claude/
+skills-lock.json
+

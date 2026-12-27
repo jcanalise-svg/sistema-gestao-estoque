@@ -6,27 +6,24 @@ Aplicativo web responsivo para organizar alimentos, lotes, validades e movimenta
 
 ```text
 /index.html
-/firebase-config.js
-/firestore.rules
 /firebase.json
+/firestore.rules
 /manifest.webmanifest
 /sw.js
-/icons/icon-192.png
-/icons/icon-512.png
+/seed.js
+/scripts/{check.js,serve-local.js,start-emulators.sh}
 /css/{base.css,layout.css,components.css,pages.css}
+/icons/{icon-192.png,icon-512.png}
+/images/cetep-logo.jpeg
 /js/main.js
 /js/firebase.js
 /js/config.js
-/js/controllers/app.js
-/js/models/{auth.js,alimentos.js,lotes.js,notasEntrada.js,funcionarios.js,catalogos.js,notificacoesValidade.js,anotacoes.js}
-/js/views/{modal.js,toast.js,tabela.js,formularios.js,anotacoes.js}
-/js/controllers/{login.js,visaoGeral.js,alimentos.js,estoquePorLote.js,importarEstoque.js,conferenciaRecebimento.js,movimentacoes.js,funcionarios.js,catalogos.js,relatorios.js,perfil.js}
-/js/utils/{datas.js,formatacao.js,validacao.js,sanitizar.js,estoque.js,erros.js}
-/js/utils/{conferencia.js,planilhaEstoque.js}
-/js/vendor/xlsx.mjs
-/js/utils/csv.js
-/seed.js
-```
+/js/config/rotas.js
+/js/controllers/{app,administracao,alimentos,catalogos,conferenciaRecebimento,desenvolvedores,estoquePorLote,fichasTecnicas,fluxograma,funcionarios,importarCatalogo,importarEstoque,login,modulos,movimentacoes,perfil,planejamentoCardapios,referenciasFTP,relatorios,tabelaTaco,visaoGeral}.js
+/js/models/{administracao,alimentos,associacoesReferenciasFTP,auth,cardapios,catalogos,fichasTecnicas,funcionarios,lotes,notasEntrada,notificacoesValidade,perfil,referenciasFTP,tabelaTaco}.js
+/js/views/{anotacoes,formularios,modal,toast}.js
+/js/utils/{avatars,conferencia,csv,datas,erros,estoque,fichasTecnicas,formatacao,modeloPlanilha,ordenacao,ordenacaoLotes,ordenacaoMovimentacoes,permissoes,planilhaEstoque,referenciasBaseUAN,referenciasFTP,relatorioExcel,sanitizar,tabelaTaco,validacao}.js
+``` 
 
 ## Arquitetura MVC
 
@@ -63,25 +60,21 @@ Perfis existentes mantêm papel, status e permissões. Os cargos disponíveis s�
 
 É necessário servir os arquivos por HTTP; não abra `index.html` diretamente com `file://`.
 
-Com Python instalado, na pasta do projeto:
+Na pasta do projeto, inicie o servidor do app:
 
 ```bash
-python -m http.server 5500
+npm run start:web
 ```
 
-Acesse `http://localhost:5500`. Também é possível usar a extensão Live Server do VS Code. Em `localhost`, Authentication e Firestore usam os emuladores vazios do projeto de teste `demo-uan-test`; o site publicado continua usando o Firebase real. Inicie os emuladores em um segundo terminal, na raiz do projeto:
+Acesse `http://localhost:5500`. O servidor entrega somente arquivos do app e não expõe dados/exportações do Firebase. Em `localhost`, Authentication e Firestore usam os emuladores do projeto de teste `demo-uan-test`; o site publicado continua usando o Firebase real. Em um segundo terminal, na raiz do projeto, inicie os emuladores:
 
 ```bash
-npm exec --yes --package=node@22 --package=firebase-tools@14.12.0 -- firebase emulators:start --only auth,firestore --project demo-uan-test --import=.firebase/emulator-data --export-on-exit
+npm run start:emulators
 ```
 
-O runtime Java 25 fica em `.tools/java-25` neste projeto. O terminal integrado do VS Code seleciona esse Java automaticamente. Em outro terminal, inicie os emuladores com:
+Mantenha os dois terminais abertos enquanto usa o sistema. O painel fica em `http://localhost:4000`. O comando de emuladores importa `.firebase/emulator-data` ao iniciar e exporta de volta para a mesma pasta quando você encerra com `Ctrl+C`. Aguarde `Export complete` antes de fechar o terminal ou desligar o computador. Não inicie outro processo Firebase com `--only auth` ou `--only firestore` usando a mesma pasta: o snapshot de um serviço pode substituir o conjunto.
 
-```bash
-JAVA_HOME="$PWD/.tools/java-25" PATH="$PWD/.tools/java-25/bin:$PATH" npm exec --yes --package=node@22 --package=firebase-tools@14.12.0 -- firebase emulators:start --only auth,firestore --project demo-uan-test --import=.firebase/emulator-data --export-on-exit
-```
-
-Deixe os emuladores e o servidor HTTP ativos enquanto testa. O painel fica em `http://localhost:4000`. Na primeira inicialização, o emulador começa sem usuários e dados de negócio; depois, os dados são salvos e restaurados automaticamente.
+Para uma cópia de segurança independente, copie `.firebase/emulator-data` depois de a exportação terminar. Não apague nem substitua essa pasta; ela é carregada na próxima inicialização.
 
 ## 5. Publicar no Firebase Hosting
 
@@ -136,7 +129,7 @@ O módulo mantém planejamentos por data e refeição, com preparações vincula
 - Em **Estoque por lote**, **Importar planilha de estoque** aceita Excel (`.xlsx`/`.xls`) e CSV com Produto, Unidade, Lote, Fabricação, Validade e Estoque Inicial, e oferece um modelo Excel com instruções. A prévia mostra erros e lotes repetidos antes da gravação. Linhas sem dados de lote são ignoradas; produtos existentes são reutilizados sem sobrescrever seus dados, e cada saldo inicial cria lote e movimentação de entrada. Requer permissão para cadastrar alimentos e lotes.
 - Em **Alimentos**, **Importar catálogo** aceita Excel (`.xlsx`/`.xls`) e CSV com Produto e Unidade, além de Categoria e Estoque Mínimo opcionais, e oferece um modelo Excel com instruções. Cadastra itens sem criar lotes ou saldos, preserva produtos já existentes e mostra uma prévia antes da gravação. Requer permissão para cadastrar alimentos.
 - Em **Movimentações**, o seletor **Ordenar por** oferece data/hora, tipo, alimento, saldo posterior e responsável, com as direções disponíveis para cada critério. O cabeçalho **Tipo** alterna entre A–Z e Z–A; a exportação CSV segue a ordenação selecionada.
-- Em **Conferência de recebimento**, registre a nota e seus itens previstos sem alterar o estoque. Os dados da nota e os itens são opcionais; cada alimento pode aparecer uma vez por nota, e notas sem itens não podem ser conferidas. Entregas podem ser conferidas em etapas; informe recebido e aceito, incluindo o motivo de faltas, excedentes ou rejeições. Cada quantidade aceita cria seu lote e movimentação de entrada numa única transação. Notas parciais podem ser encerradas com motivo; notas encerradas não aceitam novas conferências. A tela, registro de notas, conferência e encerramento têm permissões distintas.
+- Em **Conferência de recebimento**, registre o número da nota e seus itens previstos sem alterar o estoque. Os itens devem ser produtos ativos cadastrados em **Alimentos**; não precisam ter lote anterior. Cada alimento pode aparecer uma vez por nota, e notas sem itens não podem ser conferidas. Entregas podem ser conferidas em etapas; informe recebido e aceito, incluindo o motivo de faltas, excedentes ou rejeições. Cada quantidade aceita cria seu lote e movimentação de entrada numa única transação. Notas parciais podem ser encerradas com motivo; notas encerradas não aceitam novas conferências. A tela, registro de notas, conferência e encerramento têm permissões distintas.
 - O e-mail de login é exibido como somente leitura; para alterá-lo, atualize a conta no Firebase Authentication.
 - Perfis `pendente`, `recusado` ou `bloqueado` não acessam o app. Um Gestor pode aprovar ou desbloquear o usuário na tela Equipe.
 

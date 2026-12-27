@@ -2,7 +2,7 @@
 import { createUserWithEmailAndPassword, signInWithEmailAndPassword, signInWithPopup, signOut, onAuthStateChanged, sendPasswordResetEmail, EmailAuthProvider, reauthenticateWithCredential, reauthenticateWithPopup, updatePassword, linkWithCredential } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
 import { doc, getDoc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 import { auth, db, googleProvider } from "../firebase.js";
-import { COLECOES, PERFIL, PERMISSOES_PADRAO, STATUS_USUARIO } from "../config.js";
+import { COLECOES, PERFIL, STATUS_USUARIO } from "../config.js";
 import { textoLimpo } from "../utils/sanitizar.js";
 
 export async function entrarComEmail(email, senha) {
@@ -55,9 +55,21 @@ export async function alterarSenha(usuario, senhaAtual, senhaNova) {
 
 export async function cadastrarConta(dados) {
   try {
-    const credencial = await createUserWithEmailAndPassword(auth, dados.email.trim(), dados.password);
-    await criarPerfilFuncionario(credencial.user, dados);
-    return credencial.user;
+    let usuario;
+    try {
+      const credencial = await createUserWithEmailAndPassword(auth, dados.email.trim(), dados.password);
+      usuario = credencial.user;
+    } catch (erro) {
+      // A autenticação pode ter criado a conta antes de uma falha ao gravar o
+      // perfil pendente. Permite que a pessoa conclua a solicitação na tentativa seguinte.
+      if (erro?.code !== "auth/email-already-in-use") throw erro;
+      const credencial = await signInWithEmailAndPassword(auth, dados.email.trim(), dados.password);
+      usuario = credencial.user;
+    }
+
+    const perfilExistente = await buscarPerfil(usuario.uid);
+    if (!perfilExistente) await criarPerfilFuncionario(usuario, dados);
+    return usuario;
   } catch (erro) {
     throw new Error(mensagemAuth(erro));
   }
@@ -89,7 +101,7 @@ export async function criarPerfilFuncionario(usuario, dados = {}) {
       fotoPath: "",
       role: PERFIL.funcionario,
       status: STATUS_USUARIO.pendente,
-      permissions: { ...PERMISSOES_PADRAO },
+      permissions: {},
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp()
     };

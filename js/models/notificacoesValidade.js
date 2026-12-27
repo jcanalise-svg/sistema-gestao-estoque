@@ -46,6 +46,11 @@ function salvarPreferencias(uid, preferencias) {
 
 function atualizarBotao() {
   if (!botao) return;
+  if (suportado() && Notification.permission === "denied") {
+    botao.hidden = true;
+    return;
+  }
+  botao.hidden = !podeVerEstoque();
   const label = botao.querySelector(".notification-label");
   if (!suportado()) {
     botao.disabled = true;

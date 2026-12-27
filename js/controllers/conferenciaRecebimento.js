@@ -67,10 +67,10 @@ function abrirFormularioNota(alimentos, contexto, container) {
   if (!temPermissao(contexto.perfil, "recebimentos_create")) return mostrarToast("Você não tem permissão para registrar notas.", "erro");
   const alimentosOrdenados = ordenarAlfabeticamente(alimentos, (alimento) => alimento.nome);
   abrirModal("Registrar nota de entrada", `<form id="form-nota-entrada" class="form-stack">
-    <div class="form-grid"><div><label for="nota-numero">Número da nota</label><input id="nota-numero" name="numeroNota" maxlength="80"></div><div><label for="nota-data">Data da nota</label><input id="nota-data" name="dataNota" type="date" value="${dataParaInput(new Date())}"></div></div>
+    <div class="form-grid"><div><label for="nota-numero">Número da nota *</label><input id="nota-numero" name="numeroNota" maxlength="80" required></div><div><label for="nota-data">Data da nota</label><input id="nota-data" name="dataNota" type="date" value="${dataParaInput(new Date())}"></div></div>
     <label for="nota-fornecedor">Fornecedor</label><input id="nota-fornecedor" name="fornecedor" maxlength="120">
     <label for="nota-observacao">Observação (opcional)</label><textarea id="nota-observacao" name="observacao" maxlength="500" rows="2"></textarea>
-    <div class="form-separator"></div><div class="panel-heading"><div><h3>Itens previstos</h3><p>Os campos são opcionais. Um alimento já adicionado não aparece nas outras linhas.</p></div><button type="button" class="button button-secondary button-small" id="adicionar-item-nota">＋ Item</button></div>
+    <div class="form-separator"></div><div class="panel-heading"><div><h3>Itens previstos</h3><p>Escolha produtos cadastrados em Alimentos. Um alimento já adicionado não aparece nas outras linhas.</p></div><button type="button" class="button button-secondary button-small" id="adicionar-item-nota">＋ Item</button></div>
     <div id="linhas-nota-entrada" class="receiving-lines"></div>
     <p class="info-note">Deixe os itens vazios para registrar a nota sem alimentos previstos. O estoque só recebe a quantidade confirmada na conferência.</p>
     <div class="modal-actions"><button type="button" class="button button-secondary" id="cancelar-nota-entrada">Cancelar</button><button type="submit" class="button button-primary">Salvar nota</button></div>

@@ -2,6 +2,20 @@
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8">
+  <meta name="referrer" content="no-referrer">
+  <script>
+    (() => {
+      const url = new URL(window.location.href);
+      let removeuCredenciais = false;
+      for (const chave of [...url.searchParams.keys()]) {
+        if (["email", "password", "senha"].includes(chave.toLowerCase())) {
+          url.searchParams.delete(chave);
+          removeuCredenciais = true;
+        }
+      }
+      if (removeuCredenciais) history.replaceState(history.state, "", `${url.pathname}${url.search}${url.hash}`);
+    })();
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#176b4b">
   <meta name="description" content="SIGUAN· Sistema de Gestão da UAN.">
@@ -102,11 +116,14 @@
         <button type="button" class="nav-link" data-page="estoque-por-lote" data-module="estoque" data-permission="estoque_view"><span>▤</span> Estoque por lote</button>
         <button type="button" class="nav-link" data-page="conferencia-recebimento" data-module="estoque" data-permission="recebimentos_view"><span>▣</span> Conferência de recebimento</button>
         <button type="button" class="nav-link" data-page="movimentacoes" data-module="estoque" data-permission="movimentacoes_view"><span>↕</span> Movimentações</button>
-        <button type="button" class="nav-link" data-page="cadastros" data-module="estoque" data-permission="catalogos_view"><span>▣</span> Categorias e unidades</button>
         <button type="button" class="nav-link" data-page="relatorios" data-module="estoque" data-permission="relatorios_view"><span>▥</span> Relatórios de estoque</button>
+        <div class="nav-section-label nav-section-spaced" data-module-label="categorias">Categorias e unidades</div>
+        <button type="button" class="nav-link" data-page="cadastros" data-module="categorias" data-permission="catalogos_view"><span>▣</span> Categorias e unidades</button>
+        <div class="nav-section-label nav-section-spaced" data-module-label="taco">Tabela TACO</div>
+        <button type="button" class="nav-link" data-page="tabela-taco" data-module="taco" data-permission="catalogos_view"><span>▤</span> Tabela TACO</button>
         <div class="nav-section-label nav-section-spaced" data-module-label="ftp">Fichas Técnicas</div>
         <button type="button" class="nav-link" data-page="fichas-tecnicas" data-module="ftp" data-permission="ftp_view"><span>▧</span> Fichas técnicas</button>
-        <button type="button" class="nav-link" data-page="referencias-ftp" data-module="ftp" data-permission="ftp_referencias_view"><span>◉</span> Referências FC e IC</button>
+        <button type="button" class="nav-link" data-page="referencias-ftp" data-module="ftp" data-permission="ftp_referencias_view"><span>◉</span> Referências FC e FCy</button>
         <div class="nav-section-label nav-section-spaced" data-module-label="cardapios">Planejamento de Cardápios</div>
         <button type="button" class="nav-link" data-page="planejamento-cardapios" data-module="cardapios" data-permission="cardapios_view"><span>▦</span> Cardápios</button>
         <div class="nav-section-label nav-section-spaced" data-module-label="gestao">Administração de acesso</div>
@@ -121,7 +138,7 @@
     <div class="main-column">
       <header class="topbar">
         <div><p class="eyebrow">UNIDADE DE ALIMENTAÇÃO E NUTRIÇÃO</p><h1 id="page-heading">Visão geral</h1></div>
-        <div class="topbar-user"><span id="topbar-user-name">Usuário</span><button id="notifications-button" type="button" class="button button-secondary button-small notifications-button" aria-label="Ativar alertas de validade" aria-pressed="false" hidden><span aria-hidden="true">🔔</span><span class="notification-label">Ativar avisos</span></button><span class="avatar avatar-small" id="topbar-avatar" data-avatar-display>U</span><button type="button" class="button button-secondary button-small hidden" data-page="fluxograma" data-global-page="fluxograma">Fluxograma</button><button type="button" class="button button-secondary button-small hidden" data-page="funcionarios" data-global-page="gestao">Equipe</button><button id="profile-button" type="button" class="button button-secondary button-small">Perfil</button><button id="change-password-button" type="button" aria-label="Alterar senha" class="button button-secondary button-small account-security-button">Senha</button><button id="logout-button" type="button" class="button button-secondary button-small">↪ Sair</button></div>
+        <div class="topbar-user"><span id="topbar-user-name">Usuário</span><button id="notifications-button" type="button" class="button button-secondary button-small notifications-button" aria-label="Ativar alertas de validade" aria-pressed="false" hidden><span aria-hidden="true">🔔</span><span class="notification-label">Ativar avisos</span></button><span class="avatar avatar-small" id="topbar-avatar" data-avatar-display>U</span><button type="button" class="button button-secondary button-small hidden" data-page="fluxograma" data-global-page="fluxograma">Fluxograma</button><button type="button" class="button button-secondary button-small hidden" data-page="funcionarios" data-global-page="gestao">Equipe</button><button type="button" class="button button-secondary button-small hidden" data-page="administracao" data-global-page="administracao">Administração</button><button id="profile-button" type="button" class="button button-secondary button-small">Perfil</button><button id="change-password-button" type="button" aria-label="Alterar senha" class="button button-secondary button-small account-security-button">Senha</button><button id="logout-button" type="button" class="button button-secondary button-small">↪ Sair</button></div>
       </header>
       <main id="page-container" class="page-container" tabindex="-1">
         <div class="page-loading">Carregando...</div>

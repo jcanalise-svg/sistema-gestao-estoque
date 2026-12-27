@@ -1,4 +1,5 @@
 import { CHAVES_PERMISSOES, PERMISSOES_PADRAO, PERFIL, STATUS_USUARIO } from "../config.js";
+import { ROTAS_SISTEMA } from "../config/rotas.js";
 
 export const GRUPOS_PERMISSOES = Object.freeze([
   {
@@ -67,10 +68,10 @@ export const GRUPOS_PERMISSOES = Object.freeze([
     ]
   },
   {
-    titulo: "Referências bibliográficas de FC e IC",
+    titulo: "Referências de FC e FCy",
     itens: [
-      ["ftp_referencias_view", "Consultar tabelas de fatores de correção e índices de cocção"],
-      ["ftp_referencias_manage", "Adicionar, editar, importar e inativar referências de FC e IC"]
+      ["ftp_referencias_view", "Consultar tabelas dos fatores FC e FCy"],
+      ["ftp_referencias_manage", "Adicionar, editar, importar e inativar referências de FC e FCy"]
     ]
   },
   {
@@ -79,24 +80,19 @@ export const GRUPOS_PERMISSOES = Object.freeze([
       ["cardapios_view", "Consultar planejamento de cardápios"],
       ["cardapios_manage", "Criar, editar e inativar planejamentos de cardápios"]
     ]
+  },
+  {
+    titulo: "Administração do banco de dados",
+    itens: [
+      ["database_backup", "Ler e baixar backup das coleções selecionadas, incluindo perfis de usuários"],
+      ["database_restore", "Restaurar backup e substituir dados nas coleções selecionadas (exige backup)"],
+      ["database_delete", "Excluir dados das coleções selecionadas (exige backup)"]
+    ]
   }
 ]);
 
-const PERMISSOES_NUTRICIONISTA_LEGADO = new Set(CHAVES_PERMISSOES.filter((chave) => !["ftp_view", "ftp_manage", "ftp_plan", "ftp_referencias_view", "ftp_referencias_manage", "cardapios_view", "cardapios_manage"].includes(chave)));
-const CHAVES_PERMISSOES_NUTRICIONISTA = CHAVES_PERMISSOES.filter((chave) => !["ftp_view", "ftp_manage", "ftp_plan", "ftp_referencias_view", "ftp_referencias_manage", "cardapios_view", "cardapios_manage"].includes(chave));
-
-export const PERMISSOES_TELAS = Object.freeze({
-  "visao-geral": "dashboard_view",
-  alimentos: "alimentos_view",
-  "estoque-por-lote": "estoque_view",
-  "conferencia-recebimento": "recebimentos_view",
-  movimentacoes: "movimentacoes_view",
-  cadastros: "catalogos_view",
-  relatorios: "relatorios_view",
-  "fichas-tecnicas": "ftp_view",
-  "planejamento-cardapios": "cardapios_view",
-  "referencias-ftp": "ftp_referencias_view"
-});
+const PERMISSOES_NUTRICIONISTA_LEGADO = new Set(CHAVES_PERMISSOES.filter((chave) => !["ftp_view", "ftp_manage", "ftp_plan", "ftp_referencias_view", "ftp_referencias_manage", "cardapios_view", "cardapios_manage", "database_backup", "database_restore", "database_delete"].includes(chave)));
+const CHAVES_PERMISSOES_NUTRICIONISTA = CHAVES_PERMISSOES.filter((chave) => !["ftp_view", "ftp_manage", "ftp_plan", "ftp_referencias_view", "ftp_referencias_manage", "cardapios_view", "cardapios_manage", "database_backup", "database_restore", "database_delete"].includes(chave));
 
 export function permissoesPadraoPorCargo(cargo) {
   const permissoes = { ...PERMISSOES_PADRAO };
@@ -111,6 +107,14 @@ export function permissoesPadraoPorCargo(cargo) {
       .forEach((chave) => { permissoes[chave] = true; });
   }
   return permissoes;
+}
+
+export function podeAcessarRota(perfil, rota) {
+  if (!perfil || !rota) return false;
+  if (rota.acessoGestor) return podeAdministrarEquipe(perfil);
+  if (rota.acessoFluxograma) return ROTAS_SISTEMA.some((candidata) => candidata.fluxo && podeAcessarRota(perfil, candidata));
+  if (rota.acessoAlguma?.length) return rota.acessoAlguma.some((chave) => temPermissao(perfil, chave));
+  return rota.acesso?.every((chave) => temPermissao(perfil, chave)) ?? true;
 }
 
 export function permissoesEfetivas(perfil) {

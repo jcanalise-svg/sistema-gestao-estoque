@@ -3,5 +3,5 @@
     "JAVA_HOME": "${workspaceFolder}/.tools/java-25",
     "PATH": "${workspaceFolder}/.tools/java-25/bin:${env:PATH}"
   },
-  "liveServer.settings.port": 5501
+  "liveServer.settings.port": 5502
 }

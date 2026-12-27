@@ -1,6 +1,7 @@
 /* Entrada inicial, consulta de lotes e movimentos de entrada, saída e ajuste. */
 import { listarLotes, criarLote, registrarMovimentacao, atualizarDadosLote } from "../models/lotes.js";
 import { listarAlimentos } from "../models/alimentos.js";
+import { criarNotaEntrada } from "../models/notasEntrada.js";
 import { escaparHtml } from "../utils/sanitizar.js";
 import { formatarQuantidade } from "../utils/formatacao.js";
 import { formatarData, diasAte, dataParaInput } from "../utils/datas.js";
@@ -35,9 +36,10 @@ export async function renderizar(container, contexto) {
     const podeImportarPlanilha = temPermissao(contexto.perfil, "alimentos_create") && podeCriarLote;
     const podeEditarLote = temPermissao(contexto.perfil, "estoque_lote_edit");
     const podeRegistrarSaida = temPermissao(contexto.perfil, "movimentacoes_create");
+    const podeCriarNota = temPermissao(contexto.perfil, "recebimentos_view") && temPermissao(contexto.perfil, "recebimentos_create");
     container.innerHTML = `<section class="page-toolbar"><div><h2>Estoque rastreado por lote</h2><p>Controle a validade, o fornecedor e o saldo de cada lote.</p></div><div class="toolbar-actions">${podeImportarPlanilha ? '<button id="importar-planilha-estoque" class="button button-secondary">⇧ Importar planilha de estoque</button><button id="baixar-modelo-estoque" class="button button-secondary">⇩ Baixar modelo</button>' : ""}${podeCriarLote ? '<button id="novo-lote" class="button button-primary">＋ Registrar entrada inicial</button>' : ""}</div></section>
       <section class="legend-row"><span><i class="legend-dot legend-safe"></i> Dentro da validade</span><span><i class="legend-dot legend-warning"></i> Vence em até ${DIAS_ALERTA_VENCIMENTO} dias</span><span><i class="legend-dot legend-danger"></i> Vencido</span></section>
-      <section class="panel"><div class="filter-row filter-wrap"><label class="search-field"><span>⌕</span><input id="busca-lote" type="search" placeholder="Buscar alimento, lote ou fornecedor" aria-label="Buscar lotes"></label><label class="filter-date" for="ordenar-lote">Ordenar por<select id="ordenar-lote">${ORDENACOES_LOTES.map(([valor, rotulo]) => `<option value="${valor}" ${valor === ORDENACAO_PADRAO ? "selected" : ""}>${rotulo}</option>`).join("")}</select></label><span class="result-count">${lotes.length} lote(s)</span></div><div id="tabela-lotes">${montarTabela(lotes, mapa, podeEditarLote, podeRegistrarSaida, ORDENACAO_PADRAO)}</div></section>`;
+      <section class="panel"><div class="filter-row filter-wrap"><label class="search-field"><span>⌕</span><input id="busca-lote" type="search" placeholder="Buscar alimento, lote ou fornecedor" aria-label="Buscar lotes"></label><label class="filter-date">Entrada desde<input id="lote-entrada-inicio" type="date" aria-label="Data inicial de entrada"></label><label class="filter-date">Entrada até<input id="lote-entrada-fim" type="date" aria-label="Data final de entrada"></label><label class="filter-date" for="ordenar-lote">Ordenar por<select id="ordenar-lote">${ORDENACOES_LOTES.map(([valor, rotulo]) => `<option value="${valor}" ${valor === ORDENACAO_PADRAO ? "selected" : ""}>${rotulo}</option>`).join("")}</select></label><span class="result-count" id="resultado-lotes">${lotes.length} lote(s)</span></div><div id="tabela-lotes">${montarTabela(lotes, mapa, podeEditarLote, podeRegistrarSaida, podeCriarNota, ORDENACAO_PADRAO)}</div></section>`;
     container.querySelector("#novo-lote")?.addEventListener("click", () => abrirFormularioLote(alimentos, lotes, contexto, container));
     container.querySelector("#importar-planilha-estoque")?.addEventListener("click", () => abrirImportacaoPlanilha(alimentos, lotes, contexto, () => renderizar(container, contexto)));
     container.querySelector("#baixar-modelo-estoque")?.addEventListener("click", async (evento) => {
@@ -50,12 +52,19 @@ export async function renderizar(container, contexto) {
     const atualizarTabela = () => {
       const termo = container.querySelector("#busca-lote").value.toLocaleLowerCase("pt-BR");
       const criterio = container.querySelector("#ordenar-lote").value;
-      const filtrados = lotes.filter((lote) => `${mapa.get(lote.alimentoId)?.nome || ""} ${lote.lote} ${lote.fornecedor || ""}`.toLocaleLowerCase("pt-BR").includes(termo));
-      container.querySelector("#tabela-lotes").innerHTML = montarTabela(filtrados, mapa, podeEditarLote, podeRegistrarSaida, criterio);
+      const dataInicio = container.querySelector("#lote-entrada-inicio").value;
+      const dataFim = container.querySelector("#lote-entrada-fim").value;
+      const filtrados = lotes.filter((lote) => `${mapa.get(lote.alimentoId)?.nome || ""} ${lote.lote} ${lote.fornecedor || ""}`.toLocaleLowerCase("pt-BR").includes(termo)
+        && (!dataInicio || Boolean(lote.dataEntrada && lote.dataEntrada >= dataInicio))
+        && (!dataFim || Boolean(lote.dataEntrada && lote.dataEntrada <= dataFim)));
+      container.querySelector("#resultado-lotes").textContent = `${filtrados.length} lote(s)`;
+      container.querySelector("#tabela-lotes").innerHTML = montarTabela(filtrados, mapa, podeEditarLote, podeRegistrarSaida, podeCriarNota, criterio);
       ligarAcoes(container, lotes, mapa, contexto, podeEditarLote, podeRegistrarSaida);
       ligarOrdenacaoCabecalho(container, atualizarTabela);
     };
     container.querySelector("#busca-lote").addEventListener("input", atualizarTabela);
+    container.querySelector("#lote-entrada-inicio").addEventListener("change", atualizarTabela);
+    container.querySelector("#lote-entrada-fim").addEventListener("change", atualizarTabela);
     container.querySelector("#ordenar-lote").addEventListener("change", atualizarTabela);
     ligarOrdenacaoCabecalho(container, atualizarTabela);
     ligarAcoes(container, lotes, mapa, contexto, podeEditarLote, podeRegistrarSaida);
@@ -65,14 +74,14 @@ export async function renderizar(container, contexto) {
   }
 }
 
-function montarTabela(lotes, mapa, podeEditarLote, podeRegistrarSaida, criterio) {
+function montarTabela(lotes, mapa, podeEditarLote, podeRegistrarSaida, podeCriarNota, criterio) {
   if (!lotes.length) return '<div class="empty-state"><span>▤</span><p>Nenhum lote cadastrado.</p></div>';
   const ordenados = ordenarLotes(lotes, criterio, (lote) => mapa.get(lote.alimentoId)?.nome);
   const rows = ordenados.map((lote) => {
     const alimento = mapa.get(lote.alimentoId);
     const dias = diasAte(lote.validade);
     const status = Number(lote.quantidade||0)<=0 ? ["status-blocked","Sem saldo"] : !lote.validade ? ["status-blocked", "Validade não informada"] : dias === null ? ["status-expired", "Data inválida"] : dias < 0 ? ["status-expired", "Vencido"] : dias <= DIAS_ALERTA_VENCIMENTO ? ["status-warning", dias === 0 ? "Vence hoje" : `Vence em ${dias} dia(s)`] : ["status-ok", "Em dia"];
-    const acoes = `${podeEditarLote ? `<button class="button button-small button-secondary" data-edit-lot="${escaparHtml(lote.id)}">Editar dados</button>` : ""}${podeRegistrarSaida ? `<button class="button button-small button-secondary" data-move="${escaparHtml(lote.id)}">Registrar saída</button>` : ""}`;
+    const acoes = `${podeEditarLote ? `<button class="button button-small button-secondary" data-edit-lot="${escaparHtml(lote.id)}">Editar dados</button>` : ""}${podeCriarNota ? `<button type="button" class="button button-small button-primary" data-register-entry="${escaparHtml(lote.id)}">Registrar entrada</button>` : ""}${podeRegistrarSaida ? `<button type="button" class="button button-small button-secondary" data-move-exit="${escaparHtml(lote.id)}">Registrar saída</button>` : ""}`;
     return `<tr><td><strong>${escaparHtml(alimento?.nome || "Alimento removido")}</strong><small class="cell-subtitle">${escaparHtml(lote.fornecedor || "Fornecedor não informado")}</small></td><td>${escaparHtml(lote.lote || "Não informado")}</td><td>${formatarData(lote.dataFabricacao)}<small class="cell-subtitle">Fabricação</small></td><td>${formatarData(lote.validade)}<small class="cell-subtitle"><span class="status-pill ${status[0]}">${status[1]}</span></small></td><td>${formatarQuantidade(lote.quantidade)} ${escaparHtml(alimento?.unidade || "")}</td><td>${formatarData(lote.dataEntrada)}</td><td>${acoes ? `<div class="table-actions">${acoes}</div>` : "—"}</td></tr>`;
   });
   const ordenacaoAtiva = ["alimento-fornecedor-az", "alimento-fornecedor-za"].includes(criterio);
@@ -91,11 +100,50 @@ function ligarOrdenacaoCabecalho(container, atualizarTabela) {
 }
 
 function ligarAcoes(container, lotes, mapa, contexto, podeEditarLote, podeRegistrarSaida) {
-  if (podeRegistrarSaida) container.querySelectorAll("[data-move]").forEach((botao) => botao.addEventListener("click", () => {
-    const lote = lotes.find((item) => item.id === botao.dataset.move);
-    abrirFormularioMovimentacao(lote, mapa.get(lote?.alimentoId), contexto, container);
+  container.querySelectorAll("[data-register-entry]").forEach((botao) => botao.addEventListener("click", () => {
+    const lote = lotes.find((item) => item.id === botao.dataset.registerEntry);
+    const alimento = mapa.get(lote?.alimentoId);
+    abrirFormularioEntrada(alimento, lote?.fornecedor || "", contexto, container);
   }));
+  if (podeRegistrarSaida) {
+    container.querySelectorAll("[data-move-exit]").forEach((botao) => botao.addEventListener("click", () => {
+      const lote = lotes.find((item) => item.id === botao.dataset.moveExit);
+      abrirFormularioMovimentacao(lote, mapa.get(lote?.alimentoId), contexto, container);
+    }));
+  }
   if (podeEditarLote) container.querySelectorAll("[data-edit-lot]").forEach((botao)=>botao.addEventListener("click",()=>{const lote=lotes.find(i=>i.id===botao.dataset.editLot);if(lote)abrirEdicaoLote(lote,contexto,container);}));
+}
+
+function abrirFormularioEntrada(alimento, fornecedor, contexto, container) {
+  if (!temPermissao(contexto.perfil, "recebimentos_create")) return mostrarToast("Você não tem permissão para registrar notas de entrada.", "erro");
+  if (!alimento) return mostrarToast("O alimento deste lote não foi encontrado.", "erro");
+  abrirModal("Registrar entrada por nota", `<form id="form-entrada-lote" class="form-stack">
+    <p class="info-note">A nota será salva para conferência posterior. O saldo só muda depois que o estoquista conferir o que chegou e foi aceito.</p>
+    <div class="form-grid"><div><label for="entrada-numero-nota">Número da nota *</label><input id="entrada-numero-nota" name="numeroNota" maxlength="80" required></div><div><label for="entrada-data-nota">Data da nota</label><input id="entrada-data-nota" name="dataNota" type="date" value="${dataParaInput(new Date())}"></div></div>
+    <label for="entrada-fornecedor">Fornecedor (opcional)</label><input id="entrada-fornecedor" name="fornecedor" maxlength="120" value="${escaparHtml(fornecedor)}">
+    <div class="lot-summary"><strong>Produto</strong><span>${escaparHtml(alimento.nome)} (${escaparHtml(alimento.unidade || "")})</span></div>
+    <label for="entrada-quantidade-prevista">Quantidade prevista na nota *</label><input id="entrada-quantidade-prevista" name="quantidadePrevista" type="number" min="0.001" max="1000000000" step="0.001" required>
+    <label for="entrada-observacao-nota">Observação (opcional)</label><textarea id="entrada-observacao-nota" name="observacao" maxlength="500" rows="2"></textarea>
+    <div class="modal-actions"><button type="button" class="button button-secondary" id="cancelar-entrada-lote">Cancelar</button><button type="submit" class="button button-primary">Registrar nota</button></div>
+  </form>`);
+  const form = document.getElementById("form-entrada-lote");
+  form.querySelector("#cancelar-entrada-lote").addEventListener("click", fecharModal);
+  form.addEventListener("submit", async (evento) => {
+    evento.preventDefault();
+    if (!formularioValido(form)) return;
+    const dados = dadosDoFormulario(form);
+    const botao = form.querySelector('[type="submit"]');
+    definirCarregando(botao, true);
+    try {
+      await criarNotaEntrada(dados, [{ alimentoId: alimento.id, alimentoNome: alimento.nome, quantidadePrevista: Number(dados.quantidadePrevista) }], contexto.usuario);
+      fecharModal();
+      mostrarToast("Nota registrada. O saldo não mudou; a conferência pode ser feita depois.");
+    } catch (erro) {
+      mostrarToast(erro.message, "erro");
+    } finally {
+      definirCarregando(botao, false);
+    }
+  });
 }
 
 function abrirEdicaoLote(lote,contexto,container){
@@ -152,12 +200,12 @@ function abrirFormularioLote(alimentos, lotes, contexto, container) {
 function abrirFormularioMovimentacao(lote, alimento, contexto, container) {
   if (!temPermissao(contexto.perfil, "movimentacoes_create")) return mostrarToast("Você não tem permissão para registrar saídas.", "erro");
   if (!lote) return;
-  abrirModal("Movimentar estoque", `<div class="lot-summary"><strong>${escaparHtml(alimento?.nome || "Alimento")}</strong><span>Lote ${escaparHtml(lote.lote || "sem identificação")} · Saldo atual: ${formatarQuantidade(lote.quantidade)} ${escaparHtml(alimento?.unidade || "")}</span></div>
+  abrirModal("Registrar saída", `<div class="lot-summary"><strong>${escaparHtml(alimento?.nome || "Alimento")}</strong><span>Lote ${escaparHtml(lote.lote || "sem identificação")} · Saldo atual: ${formatarQuantidade(lote.quantidade)} ${escaparHtml(alimento?.unidade || "")}</span></div>
     <form id="form-movimentacao" class="form-stack">
-      <input type="hidden" name="tipo" value="saida"><p class="info-note">Esta tela registra saídas. As entradas são registradas pelo cadastro de lote.</p>
+      <input type="hidden" name="tipo" value="saida"><p class="info-note">A quantidade será descontada do saldo deste lote.</p>
       <label for="mov-quantidade" id="mov-quantidade-label">Quantidade *</label><input id="mov-quantidade" name="quantidade" type="number" min="0.001" step="0.001" data-numeric-positive required>
       <label for="mov-observacao">Observação</label><textarea id="mov-observacao" name="observacao" rows="2" maxlength="300"></textarea>
-      <div class="modal-actions"><button type="button" class="button button-secondary" id="cancelar-mov">Cancelar</button><button type="submit" class="button button-primary">Registrar movimentação</button></div>
+      <div class="modal-actions"><button type="button" class="button button-secondary" id="cancelar-mov">Cancelar</button><button type="submit" class="button button-primary">Registrar saída</button></div>
     </form>`);
   const form = document.getElementById("form-movimentacao");
   const quantidade = form.querySelector("#mov-quantidade");
@@ -165,7 +213,7 @@ function abrirFormularioMovimentacao(lote, alimento, contexto, container) {
   form.addEventListener("submit", async (evento) => {
     evento.preventDefault(); if (!formularioValido(form)) return;
     const dados = dadosDoFormulario(form); const botao = form.querySelector('[type="submit"]'); definirCarregando(botao, true);
-    try { await registrarMovimentacao({ ...dados, loteId: lote.id }, contexto.usuario); fecharModal(); mostrarToast("Movimentação registrada com sucesso."); await renderizar(container, contexto); }
+    try { await registrarMovimentacao({ ...dados, loteId: lote.id }, contexto.usuario); fecharModal(); mostrarToast("Saída registrada com sucesso."); await renderizar(container, contexto); }
     catch (erro) { mostrarToast(erro.message, "erro"); } finally { definirCarregando(botao, false); }
   });
 }

@@ -1,69 +1,18 @@
 /* Fluxograma vivo: usa a navegação e as ações que as telas realmente exibem. */
 import { escaparHtml } from "../utils/sanitizar.js";
-import { podeAdministrarEquipe, temPermissao } from "../utils/permissoes.js";
+import { podeAcessarRota, temPermissao } from "../utils/permissoes.js";
+import { ROTAS_POR_ID, ROTAS_SISTEMA } from "../config.js";
 
 const acoesPorTela = new Map();
 const ROTAS_EXCLUIDAS = new Set(["fluxograma"]);
 const ACOES_IGNORADAS = /^(fechar|cancelar|voltar|limpar|tentar novamente|atualizar lista)$/i;
 
-const MODULOS = [
-  { id: "visao-geral", nome: "Visão geral", acesso: ["dashboard_view"], acoes: [] },
-  { id: "alimentos", nome: "Alimentos", acesso: ["alimentos_view"], acoes: [
-    ["Cadastrar alimento", ["alimentos_create"]],
-    ["Importar catálogo de alimentos", ["alimentos_view", "alimentos_create"]],
-    ["Baixar modelo do catálogo", ["alimentos_view", "alimentos_create"]],
-    ["Editar alimento", ["alimentos_edit"]],
-    ["Excluir alimento ou limpar cadastro", ["alimentos_delete"]],
-    ["Ajustar saldo de um lote", ["alimentos_view", "alimentos_edit", "estoque_ajustar"]]
-  ] },
-  { id: "estoque-por-lote", nome: "Estoque por lote", acesso: ["estoque_view"], acoes: [
-    ["Registrar lote e saldo inicial", ["estoque_view", "estoque_lote_create"]],
-    ["Importar planilha de estoque", ["estoque_view", "alimentos_create", "estoque_lote_create"]],
-    ["Baixar modelo da planilha de estoque", ["estoque_view", "alimentos_create", "estoque_lote_create"]],
-    ["Editar dados do lote", ["estoque_lote_edit"]],
-    ["Registrar saída a partir do lote", ["estoque_view", "movimentacoes_create"]],
-    ["Ativar alertas de validade", ["estoque_view"]]
-  ] },
-  { id: "conferencia-recebimento", nome: "Conferência de recebimento", acesso: ["recebimentos_view"], acoes: [
-    ["Registrar nota de entrada", ["recebimentos_create"]],
-    ["Conferir entrega e registrar quantidade aceita", ["recebimentos_conferir"]],
-    ["Encerrar nota", ["recebimentos_encerrar"]]
-  ] },
-  { id: "movimentacoes", nome: "Movimentações", acesso: ["movimentacoes_view"], acoes: [
-    ["Registrar saída", ["movimentacoes_create"]],
-    ["Alterar movimentação", ["movimentacoes_edit"]],
-    ["Excluir a movimentação mais recente", ["movimentacoes_delete"]],
-    ["Exportar movimentações CSV", ["movimentacoes_export"]]
-  ] },
-  { id: "fichas-tecnicas", nome: "Fichas técnicas e produção", acesso: ["ftp_view"], acoes: [
-    ["Criar, editar, duplicar e inativar ficha técnica", ["ftp_manage"]],
-    ["Visualizar e imprimir ficha técnica / PDF", ["ftp_view"]],
-    ["Planejar porções e consultar disponibilidade", ["ftp_plan"]],
-    ["Confirmar produção, registrar consumo real e baixar estoque", ["movimentacoes_create"]]
-  ] },
-  { id: "planejamento-cardapios", nome: "Planejamento de Cardápios", acesso: ["cardapios_view"], acoes: [
-    ["Consultar cardápios e preparações", ["cardapios_view"]],
-    ["Criar, editar e inativar planejamento", ["cardapios_manage"]],
-    ["Consultar fichas autorizadas sem alterar estoque", ["cardapios_view"]]
-  ] },
-  { id: "cadastros", nome: "Categorias e unidades", acesso: ["catalogos_view"], acoes: [
-    ["Cadastrar categoria ou unidade", ["catalogos_create"]],
-    ["Alterar categoria ou unidade", ["catalogos_edit"]],
-    ["Excluir categoria ou unidade sem uso", ["catalogos_delete"]]
-  ] },
-  { id: "relatorios", nome: "Relatórios", acesso: ["relatorios_view"], acoes: [
-    ["Baixar Excel do controle de estoque", ["relatorios_export"]],
-    ["Baixar Excel completo", ["relatorios_export"]],
-    ["Baixar Excel de validade, estoque baixo ou período", ["relatorios_export"]],
-    ["Imprimir relatórios", ["relatorios_export"]]
-  ] },
-  { id: "funcionarios", nome: "Funcionários e permissões", gestor: true, acoes: [
-    ["Aprovar, bloquear e configurar acessos de funcionários", [], true]
-  ] },
-  { id: "desenvolvedores", nome: "Equipe de desenvolvedores", gestor: true, acoes: [
-    ["Gerenciar equipe de desenvolvedores", [], true]
-  ] }
-];
+const MODULOS = ROTAS_SISTEMA.filter((rota) => rota.fluxo).map((rota) => ({
+  ...rota,
+  nome: rota.titulo,
+  gestor: rota.acessoGestor,
+  acoes: rota.fluxo.acoes
+}));
 
 export function registrarTela(pagina, container) {
   if (!pagina || ROTAS_EXCLUIDAS.has(pagina)) return;
@@ -74,8 +23,12 @@ export function registrarTela(pagina, container) {
   acoesPorTela.set(pagina, [...new Set(acoes)].slice(0, 12));
 }
 
+function temAcessoModulo(modulo, perfil) {
+  return podeAcessarRota(perfil, modulo);
+}
+
 export function temAcessoFluxograma(perfil) {
-  return podeAdministrarEquipe(perfil) || MODULOS.some((modulo) => !modulo.gestor && modulo.acesso?.every((chave) => temPermissao(perfil, chave)));
+  return podeAcessarRota(perfil, ROTAS_POR_ID.fluxograma);
 }
 
 export function resetarFluxograma() {
@@ -83,14 +36,10 @@ export function resetarFluxograma() {
 }
 
 export async function renderizar(container, contexto) {
-  const rotas = MODULOS.filter((modulo) => modulo.gestor
-    ? podeAdministrarEquipe(contexto.perfil)
-    : modulo.acesso.every((chave) => temPermissao(contexto.perfil, chave)))
+  const rotas = MODULOS.filter((modulo) => temAcessoModulo(modulo, contexto.perfil))
     .map((modulo) => ({
       ...modulo,
-      acoes: modulo.acoes.filter((acao) => acao[2] === true
-        ? podeAdministrarEquipe(contexto.perfil)
-        : acao[1].every((chave) => temPermissao(contexto.perfil, chave)))
+      acoes: modulo.acoes.filter((acao) => acao[1].every((chave) => temPermissao(contexto.perfil, chave)))
     }));
   const acoesPessoais = [["Editar perfil pessoal", []], ["Alterar senha", []], ["Sair do sistema", []]];
   const nomeUsuario = contexto.perfil.nome || contexto.usuario.nome || contexto.usuario.email || "Usuário";
@@ -129,7 +78,7 @@ export async function renderizar(container, contexto) {
     <p class="system-flow-note">As funções de cadastro, alteração, exclusão, importação e exportação seguem as permissões configuradas pelo Gestor. Controles que dependem de um registro específico, como editar ou excluir uma linha, só aparecem na tela correspondente.</p>`;
 
   container.querySelectorAll("[data-flow-go]").forEach((botao) => botao.addEventListener("click", () => {
-    document.querySelector(`.side-nav [data-page="${CSS.escape(botao.dataset.flowGo)}"]`)?.click();
+    document.dispatchEvent(new CustomEvent("sigu:navigate", { detail: botao.dataset.flowGo }));
   }));
   container.querySelectorAll("[data-flow-account]").forEach((botao) => botao.addEventListener("click", () => {
     if (botao.dataset.flowAccount === "Editar perfil pessoal") document.getElementById("profile-button")?.click();

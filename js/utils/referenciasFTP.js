@@ -1,22 +1,22 @@
 const CAMPOS = Object.freeze({
   fc: {
     nome: ["nome do alimento", "alimento", "nome"],
-    categoria: ["categoria", "grupo"],
+    categoria: ["categoria", "grupo alimentar", "grupo"],
     pesoBruto: ["peso bruto de referencia", "peso bruto", "pb"],
     pesoLiquido: ["peso liquido de referencia", "peso liquido", "pl"],
-    valor: ["fator de correcao", "fator correcao", "fc"],
-    metodo: ["metodo de pre preparo", "metodo pre preparo", "pre preparo", "metodo"],
+    valor: ["valor", "fator de correcao", "fator correcao", "fc ou fcy", "fc", "fcy"],
+    metodo: ["apresentacao preparacao", "apresentacao", "metodo de pre preparo", "metodo pre preparo", "pre preparo", "metodo"],
     fonte: ["fonte bibliografica", "fonte", "referencia"],
     ano: ["ano da publicacao", "ano publicacao", "ano"],
     observacoes: ["observacoes", "condicoes de utilizacao", "condicoes"]
   },
   ic: {
     nome: ["nome do alimento", "alimento", "nome"],
-    categoria: ["categoria", "grupo"],
-    metodo: ["metodo de coccao", "metodo cocao", "metodo de preparo", "metodo"],
+    categoria: ["categoria", "grupo alimentar", "grupo"],
+    metodo: ["apresentacao preparacao", "apresentacao", "metodo de coccao", "metodo cocao", "metodo de preparo", "metodo"],
     pesoAntes: ["peso antes da coccao", "peso antes", "peso cru", "peso inicial"],
     pesoDepois: ["peso apos a coccao", "peso depois da coccao", "peso depois", "peso cozido", "peso final"],
-    valor: ["indice de coccao", "indice cocao", "ic"],
+    valor: ["valor", "indice de coccao", "indice cocao", "fc ou fcy", "fcy", "ic"],
     fonte: ["fonte bibliografica", "fonte", "referencia"],
     ano: ["ano da publicacao", "ano publicacao", "ano"],
     observacoes: ["observacoes", "condicoes de utilizacao", "condicoes"]
@@ -47,22 +47,29 @@ export function normalizarReferencia(tipo, dados) {
   const categoria = texto(dados.categoria, 80);
   const metodo = texto(dados.metodo, 240);
   const fonte = texto(dados.fonte, 500);
-  const ano = Number(dados.ano);
+  const anoTexto = texto(dados.ano, 4);
+  const ano = anoTexto ? Number(anoTexto) : null;
   const observacoes = texto(dados.observacoes, 1000);
-  if (!nome || !categoria || !metodo || !fonte) throw new Error("Alimento, categoria, método e fonte bibliográfica são obrigatórios.");
-  if (!Number.isInteger(ano) || ano < 1500 || ano > 3000) throw new Error("Informe um ano de publicação válido.");
+  if (!nome || !categoria) throw new Error("Informe grupo alimentar e alimento.");
+  if (ano !== null && (!Number.isInteger(ano) || ano < 1500 || ano > 3000)) throw new Error("Informe um ano válido ou deixe o campo vazio.");
   if (tipo === "fc") {
-    const pesoBruto = numeroPositivo(dados.pesoBruto, "Peso bruto de referência");
-    const pesoLiquido = numeroPositivo(dados.pesoLiquido, "Peso líquido de referência");
-    const valor = calcularFatorCorrecao(pesoBruto, pesoLiquido);
-    validarValorInformado(dados.valor, valor, "FC");
-    return { nome, categoria, pesoBruto, pesoLiquido, fatorCorrecao: valor, metodo, fonte, ano, observacoes };
+    const temBruto = String(dados.pesoBruto ?? "").trim() !== "";
+    const temLiquido = String(dados.pesoLiquido ?? "").trim() !== "";
+    if (temBruto !== temLiquido) throw new Error("Informe os dois pesos de referência ou deixe ambos vazios e informe o FC.");
+    const valor = temBruto
+      ? calcularFatorCorrecao(dados.pesoBruto, dados.pesoLiquido)
+      : numeroPositivo(dados.fatorCorrecao ?? dados.valor, "Fator de correção");
+    if (temBruto) validarValorInformado(dados.fatorCorrecao ?? dados.valor, valor, "FC");
+    return { nome, categoria, ...(temBruto ? { pesoBruto: Number(dados.pesoBruto), pesoLiquido: Number(dados.pesoLiquido) } : {}), fatorCorrecao: valor, metodo, ...(fonte ? { fonte } : {}), ...(ano !== null ? { ano } : {}), observacoes };
   }
-  const pesoAntes = numeroPositivo(dados.pesoAntes, "Peso antes da cocção");
-  const pesoDepois = numeroPositivo(dados.pesoDepois, "Peso após a cocção");
-  const valor = calcularIndiceCoccao(pesoAntes, pesoDepois);
-  validarValorInformado(dados.valor, valor, "IC");
-  return { nome, categoria, metodo, pesoAntes, pesoDepois, indiceCoccao: valor, fonte, ano, observacoes };
+  const temAntes = String(dados.pesoAntes ?? "").trim() !== "";
+  const temDepois = String(dados.pesoDepois ?? "").trim() !== "";
+  if (temAntes !== temDepois) throw new Error("Informe os dois pesos de cocção ou deixe ambos vazios e informe o IC.");
+  const valor = temAntes
+    ? calcularIndiceCoccao(dados.pesoAntes, dados.pesoDepois)
+    : numeroPositivo(dados.indiceCoccao ?? dados.valor, "Índice de cocção");
+  if (temAntes) validarValorInformado(dados.indiceCoccao ?? dados.valor, valor, "IC");
+  return { nome, categoria, metodo, ...(temAntes ? { pesoAntes: Number(dados.pesoAntes), pesoDepois: Number(dados.pesoDepois) } : {}), indiceCoccao: valor, ...(fonte ? { fonte } : {}), ...(ano !== null ? { ano } : {}), observacoes };
 }
 
 export function chaveReferencia(tipo, dados) {
@@ -92,9 +99,11 @@ export async function lerArquivoReferencias(arquivo, tipo) {
   const config = CAMPOS[tipo];
   const indiceHeader = linhas.findIndex((linha) => {
     const cabecalhos = mapearCabecalho(linha, config);
-    return cabecalhos.nome !== undefined && cabecalhos.categoria !== undefined && cabecalhos.fonte !== undefined;
+    const temValor = cabecalhos.valor !== undefined
+      || (tipo === "fc" ? cabecalhos.pesoBruto !== undefined && cabecalhos.pesoLiquido !== undefined : cabecalhos.pesoAntes !== undefined && cabecalhos.pesoDepois !== undefined);
+    return cabecalhos.nome !== undefined && cabecalhos.categoria !== undefined && cabecalhos.metodo !== undefined && temValor;
   });
-  if (indiceHeader < 0) throw new Error(`Não encontrei os cabeçalhos obrigatórios da tabela ${tipo.toUpperCase()}. Baixe o modelo e mantenha seus títulos.`);
+  if (indiceHeader < 0) throw new Error(`Não encontrei grupo alimentar, alimento, apresentação/preparo e fator na tabela ${tipo === "fc" ? "FC" : "FCy"}. Baixe o modelo e mantenha seus títulos.`);
   const colunas = mapearCabecalho(linhas[indiceHeader], config);
   const resultado = [];
   for (let indice = indiceHeader + 1; indice < linhas.length; indice += 1) {
@@ -102,9 +111,7 @@ export async function lerArquivoReferencias(arquivo, tipo) {
     if (row.every((valor) => String(valor ?? "").trim() === "")) continue;
     const raw = Object.fromEntries(Object.keys(config).map((key) => [key, colunas[key] === undefined ? "" : row[colunas[key]] ?? ""]));
     const dados = converterObjeto(tipo, raw);
-    const erros = [];
-    try { normalizarReferencia(tipo, dados); } catch (erro) { erros.push(erro.message); }
-    resultado.push({ linha: indice + 1, dados, erros });
+    resultado.push({ linha: indice + 1, dados, erros: [] });
   }
   if (!resultado.length) throw new Error("Não encontrei registros após a linha de cabeçalhos.");
   return resultado;

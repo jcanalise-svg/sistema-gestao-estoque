@@ -3,6 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "node scripts/check.js"
+    "check": "node scripts/check.js",
+    "start:web": "node scripts/serve-local.js",
+    "start:emulators": "sh scripts/start-emulators.sh"
   }
 }

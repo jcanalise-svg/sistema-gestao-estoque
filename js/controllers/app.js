@@ -5,39 +5,9 @@ import { abrirPerfil } from "./perfil.js";
 import { mostrarToast } from "../views/toast.js";
 import { inicializarNotificacoesValidade, encerrarNotificacoesValidade } from "../models/notificacoesValidade.js";
 import { aplicarAvatarLocal } from "../utils/avatars.js";
-import { podeAdministrarEquipe, PERMISSOES_TELAS, temPermissao } from "../utils/permissoes.js";
-import { PAGINAS, PERFIL, STATUS_USUARIO } from "../config.js";
-import * as visaoGeral from "./visaoGeral.js";
-import * as alimentos from "./alimentos.js";
-import * as estoquePorLote from "./estoquePorLote.js";
-import * as conferenciaRecebimento from "./conferenciaRecebimento.js";
-import * as movimentacoes from "./movimentacoes.js";
-import * as funcionarios from "./funcionarios.js";
-import * as relatorios from "./relatorios.js";
-import * as cadastros from "./catalogos.js";
-import * as desenvolvedores from "./desenvolvedores.js";
+import { podeAdministrarEquipe, podeAcessarRota, temPermissao } from "../utils/permissoes.js";
+import { PERFIL, ROTAS_POR_ID, STATUS_USUARIO } from "../config.js";
 import * as fluxograma from "./fluxograma.js";
-import * as fichasTecnicas from "./fichasTecnicas.js";
-import * as modulos from "./modulos.js";
-import * as cardapios from "./planejamentoCardapios.js";
-import * as referenciasFTP from "./referenciasFTP.js";
-
-const telas = {
-  "painel-modulos": modulos,
-  "visao-geral": visaoGeral,
-  alimentos,
-  "estoque-por-lote": estoquePorLote,
-  "conferencia-recebimento": conferenciaRecebimento,
-  movimentacoes,
-  funcionarios,
-  cadastros,
-  relatorios,
-  desenvolvedores,
-  fluxograma,
-  "fichas-tecnicas": fichasTecnicas,
-  "planejamento-cardapios": cardapios,
-  "referencias-ftp": referenciasFTP
-};
 const elementos = {
   login: document.getElementById("login-screen"),
   pendente: document.getElementById("pending-screen"),
@@ -86,6 +56,7 @@ document.addEventListener("click", (evento) => {
   const botao = evento.target.closest("[data-page]");
   if (botao) void navegar(botao.dataset.page);
 });
+document.addEventListener("sigu:navigate", (evento) => void navegar(evento.detail));
 
 async function tratarUsuario(usuario) {
   encerrarNotificacoesValidade();
@@ -139,44 +110,43 @@ function configurarNavegacao() {
   document.querySelectorAll('[data-page="fluxograma"]').forEach((item) => {
     item.classList.toggle("hidden", !fluxograma.temAcessoFluxograma(perfilAtual));
   });
-  const moduloEstoque = ["alimentos_view", "estoque_view", "recebimentos_view", "movimentacoes_view", "catalogos_view", "relatorios_view"].some((chave) => temPermissao(perfilAtual, chave));
+  const moduloEstoque = ["alimentos_view", "estoque_view", "recebimentos_view", "movimentacoes_view", "relatorios_view"].some((chave) => temPermissao(perfilAtual, chave));
   const moduloFichas = temPermissao(perfilAtual, "ftp_view") || temPermissao(perfilAtual, "ftp_referencias_view");
   const moduloGestao = podeAdministrarEquipe(perfilAtual);
+  const moduloAdministracao = ["database_backup", "database_restore", "database_delete"].some((chave) => temPermissao(perfilAtual, chave));
   document.querySelectorAll("[data-module-label]").forEach((item) => {
     const modulo = item.dataset.moduleLabel;
-    const permitido = modulo === "estoque" ? moduloEstoque
-      : modulo === "ftp" ? moduloFichas
-        : modulo === "cardapios" ? temPermissao(perfilAtual, "cardapios_view")
-          : modulo === "gestao" ? moduloGestao
-            : modulo === "sistema" ? fluxograma.temAcessoFluxograma(perfilAtual) : false;
+    const permitido = moduloAutorizado(modulo, { moduloEstoque, moduloFichas, moduloGestao });
     item.classList.toggle("hidden", !permitido || modulo !== moduloDaPagina(paginaAtual));
   });
   document.querySelectorAll("[data-module]").forEach((item) => {
     const modulo = item.dataset.module;
-    const permitidoNoModulo = modulo === "estoque" ? moduloEstoque
-      : modulo === "ftp" ? moduloFichas
-        : modulo === "cardapios" ? temPermissao(perfilAtual, "cardapios_view")
-          : modulo === "gestao" ? moduloGestao
-            : modulo === "sistema" ? fluxograma.temAcessoFluxograma(perfilAtual) : false;
+    const permitidoNoModulo = moduloAutorizado(modulo, { moduloEstoque, moduloFichas, moduloGestao });
     const permitidoNaTela = !item.dataset.permission || temPermissao(perfilAtual, item.dataset.permission);
     const permitido = permitidoNoModulo && permitidoNaTela;
     item.classList.toggle("hidden", !permitido || modulo !== moduloDaPagina(paginaAtual));
   });
   document.querySelectorAll("[data-global-page]").forEach((item) => {
     const permitido = item.dataset.globalPage === "fluxograma" ? fluxograma.temAcessoFluxograma(perfilAtual)
-      : item.dataset.globalPage === "gestao" ? moduloGestao : false;
+      : item.dataset.globalPage === "gestao" ? moduloGestao
+        : item.dataset.globalPage === "administracao" ? moduloAdministracao : false;
     item.classList.toggle("hidden", !permitido);
   });
   elementos.app.classList.toggle("module-landing", paginaAtual === "painel-modulos");
 }
 
+function moduloAutorizado(modulo, estado) {
+  if (modulo === "estoque") return estado.moduloEstoque;
+  if (modulo === "ftp") return estado.moduloFichas;
+  if (modulo === "cardapios") return temPermissao(perfilAtual, "cardapios_view");
+  if (modulo === "categorias" || modulo === "taco") return temPermissao(perfilAtual, "catalogos_view");
+  if (modulo === "gestao") return estado.moduloGestao;
+  if (modulo === "sistema") return fluxograma.temAcessoFluxograma(perfilAtual);
+  return false;
+}
+
 function moduloDaPagina(pagina) {
-  if (["alimentos", "estoque-por-lote", "conferencia-recebimento", "movimentacoes", "cadastros", "relatorios"].includes(pagina)) return "estoque";
-  if (["fichas-tecnicas", "referencias-ftp"].includes(pagina)) return "ftp";
-  if (pagina === "planejamento-cardapios") return "cardapios";
-  if (["funcionarios", "desenvolvedores"].includes(pagina)) return "gestao";
-  if (pagina === "fluxograma") return "sistema";
-  return "inicio";
+  return ROTAS_POR_ID[pagina]?.grupoNavegacao || "inicio";
 }
 
 function paginaPermitidaInicial() {
@@ -184,19 +154,18 @@ function paginaPermitidaInicial() {
 }
 
 async function navegar(pagina) {
-  if (!telas[pagina] || !perfilAtual) return;
-  if (pagina === "fluxograma" && !fluxograma.temAcessoFluxograma(perfilAtual)) return mostrarToast("Você não tem permissão para visualizar o fluxograma.", "erro");
-  if (["funcionarios", "desenvolvedores"].includes(pagina) && !podeAdministrarEquipe(perfilAtual)) return mostrarToast("A gestão da equipe é exclusiva do Gestor.", "erro");
-  const permissao = PERMISSOES_TELAS[pagina];
-  if (permissao && !temPermissao(perfilAtual, permissao)) return;
+  const rota = ROTAS_POR_ID[pagina];
+  if (!rota || !perfilAtual) return;
+  if (!podeAcessarRota(perfilAtual, rota)) return mostrarToast("Você não tem permissão para abrir esta tela.", "erro");
   paginaAtual = pagina;
   configurarNavegacao();
   document.querySelectorAll("[data-page]").forEach((botao) => botao.classList.toggle("is-active", botao.dataset.page === pagina));
-  elementos.titulo.textContent = PAGINAS[pagina] || "Gestão de Estoque";
+  elementos.titulo.textContent = rota.titulo || "Gestão de Estoque";
   elementos.pagina.innerHTML = '<div class="page-loading">Carregando tela...</div>';
   try {
     const contexto = { usuario: { ...usuarioAtual, nome: perfilAtual.nome }, perfil: perfilAtual };
-    await telas[pagina].renderizar(elementos.pagina, contexto);
+    const tela = await import(`./${rota.controlador}`);
+    await tela.renderizar(elementos.pagina, contexto);
     if (pagina !== "fluxograma") fluxograma.registrarTela(pagina, elementos.pagina);
     elementos.pagina.focus({ preventScroll: true });
   } catch (erro) {

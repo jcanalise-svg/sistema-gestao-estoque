@@ -31,6 +31,10 @@ service cloud.firestore {
     // recebimentos/{id}: histórico imutável de cada conferência, vinculado à atualização da nota.
     // categorias/{id} e unidades/{id}: nome:string, createdAt:timestamp imutável,
     // createdBy:string UID. Permissões granulares controlam cadastro, edição e exclusão.
+    // tabelaTaco/{taco-id}: código, grupo, nome, nutrientes (mapa de valores por 100 g),
+    // fonte e auditoria. É uma referência independente e não altera alimentos/{id}.
+    // associacoesTaco/{taco-id}: tacoId e alimentoId vinculam a referência a um alimento SIGUAN;
+    // a exclusão do vínculo não exclui nenhum dos dois cadastros.
     // desenvolvedores/{id}: nome, funcao, email, observacao, createdAt, createdBy; Gestor gerencia.
     //
     // Não há campos de armazenamento ou subcoleções no modelo do app.
@@ -131,7 +135,7 @@ service cloud.firestore {
         'movimentacoes_view', 'movimentacoes_create', 'movimentacoes_edit', 'movimentacoes_delete', 'movimentacoes_export',
         'catalogos_view', 'catalogos_create', 'catalogos_edit', 'catalogos_delete',
         'relatorios_view', 'relatorios_export', 'ftp_view', 'ftp_manage', 'ftp_plan', 'cardapios_view', 'cardapios_manage',
-        'ftp_referencias_view', 'ftp_referencias_manage'
+        'ftp_referencias_view', 'ftp_referencias_manage', 'database_backup', 'database_restore', 'database_delete'
       ]);
       return perfil.role == 'funcionario'
         && permissions is map
@@ -139,7 +143,7 @@ service cloud.firestore {
           || (nome == 'recebimentos_conferir'
             && permissions.get('recebimentos_view', false) == true)
           || (!hasGranularPermissions
-            && ((perfil.cargo == 'Nutricionista' && !(nome in ['ftp_view', 'ftp_manage', 'ftp_plan', 'ftp_referencias_view', 'ftp_referencias_manage', 'cardapios_view', 'cardapios_manage']))
+            && ((perfil.cargo == 'Nutricionista' && !(nome in ['ftp_view', 'ftp_manage', 'ftp_plan', 'ftp_referencias_view', 'ftp_referencias_manage', 'cardapios_view', 'cardapios_manage', 'database_backup', 'database_restore', 'database_delete']))
               || permissaoLegada(nome))));
     }
 
@@ -162,7 +166,7 @@ service cloud.firestore {
             'movimentacoes_view', 'movimentacoes_create', 'movimentacoes_edit', 'movimentacoes_delete', 'movimentacoes_export',
             'catalogos_view', 'catalogos_create', 'catalogos_edit', 'catalogos_delete',
             'relatorios_view', 'relatorios_export', 'ftp_view', 'ftp_manage', 'ftp_plan', 'cardapios_view', 'cardapios_manage',
-            'ftp_referencias_view', 'ftp_referencias_manage'
+            'ftp_referencias_view', 'ftp_referencias_manage', 'database_backup', 'database_restore', 'database_delete'
           ])
           && permissions.dashboard_view is bool
           && permissions.alimentos_view is bool && permissions.alimentos_create is bool
@@ -180,6 +184,9 @@ service cloud.firestore {
           && permissions.ftp_view is bool && permissions.ftp_manage is bool && permissions.ftp_plan is bool
           && permissions.cardapios_view is bool && permissions.cardapios_manage is bool
           && permissions.ftp_referencias_view is bool && permissions.ftp_referencias_manage is bool
+          && permissions.get('database_backup', false) is bool
+          && permissions.get('database_restore', false) is bool
+          && permissions.get('database_delete', false) is bool
           && (!permissions.alimentos_create || permissions.alimentos_view)
           && (!permissions.alimentos_edit || permissions.alimentos_view)
           && (!permissions.alimentos_delete || permissions.alimentos_view)
@@ -200,7 +207,9 @@ service cloud.firestore {
           && (!permissions.ftp_manage || permissions.ftp_view)
           && (!permissions.ftp_plan || permissions.ftp_view)
           && (!permissions.cardapios_manage || permissions.cardapios_view)
-          && (!permissions.ftp_referencias_manage || permissions.ftp_referencias_view))
+          && (!permissions.ftp_referencias_manage || permissions.ftp_referencias_view)
+          && (!permissions.get('database_restore', false) || permissions.get('database_backup', false))
+          && (!permissions.get('database_delete', false) || permissions.get('database_backup', false)))
           || (permissions.keys().hasAll(['alimentos', 'estoque', 'movimentacoes', 'relatorios'])
             && permissions.keys().hasOnly(['alimentos', 'estoque', 'movimentacoes', 'relatorios'])
             && permissions.alimentos is bool && permissions.estoque is bool
@@ -260,6 +269,9 @@ service cloud.firestore {
         && permissions.get('cardapios_manage', false) == false
         && permissions.get('ftp_referencias_view', false) == false
         && permissions.get('ftp_referencias_manage', false) == false
+        && permissions.get('database_backup', false) == false
+        && permissions.get('database_restore', false) == false
+        && permissions.get('database_delete', false) == false
         && permissions.get('alimentos', false) == false
         && permissions.get('estoque', false) == false
         && permissions.get('movimentacoes', false) == false
@@ -460,6 +472,63 @@ service cloud.firestore {
             && data.ativa is bool));
     }
 
+    function isValidTacoNutriente(value) {
+      return value == null
+        || (value is number && value >= -1000 && value <= 1000000000)
+        || value == 'TR';
+    }
+
+    function isValidTacoNutrientes(data) {
+      return data is map
+        && data.keys().hasAll([
+          'umidade', 'energiaKcal', 'proteinas', 'lipidios', 'colesterol', 'carboidratos',
+          'fibras', 'cinzas', 'calcio', 'magnesio', 'manganes', 'fosforo', 'ferro', 'sodio',
+          'potassio', 'cobre', 'zinco', 'retinol', 're', 'rae', 'tiamina', 'riboflavina',
+          'piridoxina', 'niacina', 'vitaminaC'
+        ])
+        && data.keys().hasOnly([
+          'umidade', 'energiaKcal', 'proteinas', 'lipidios', 'colesterol', 'carboidratos',
+          'fibras', 'cinzas', 'calcio', 'magnesio', 'manganes', 'fosforo', 'ferro', 'sodio',
+          'potassio', 'cobre', 'zinco', 'retinol', 're', 'rae', 'tiamina', 'riboflavina',
+          'piridoxina', 'niacina', 'vitaminaC'
+        ])
+        && isValidTacoNutriente(data.umidade) && isValidTacoNutriente(data.energiaKcal)
+        && isValidTacoNutriente(data.proteinas) && isValidTacoNutriente(data.lipidios)
+        && isValidTacoNutriente(data.colesterol) && isValidTacoNutriente(data.carboidratos)
+        && isValidTacoNutriente(data.fibras) && isValidTacoNutriente(data.cinzas)
+        && isValidTacoNutriente(data.calcio) && isValidTacoNutriente(data.magnesio)
+        && isValidTacoNutriente(data.manganes) && isValidTacoNutriente(data.fosforo)
+        && isValidTacoNutriente(data.ferro) && isValidTacoNutriente(data.sodio)
+        && isValidTacoNutriente(data.potassio) && isValidTacoNutriente(data.cobre)
+        && isValidTacoNutriente(data.zinco) && isValidTacoNutriente(data.retinol)
+        && isValidTacoNutriente(data.re) && isValidTacoNutriente(data.rae)
+        && isValidTacoNutriente(data.tiamina) && isValidTacoNutriente(data.riboflavina)
+        && isValidTacoNutriente(data.piridoxina) && isValidTacoNutriente(data.niacina)
+        && isValidTacoNutriente(data.vitaminaC);
+    }
+
+    function isValidTacoFood(data) {
+      return hasRequiredFields(data, ['codigo', 'grupo', 'nome', 'nutrientes', 'fonte', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'])
+        && hasOnlyAllowedFields(data, ['codigo', 'grupo', 'nome', 'nutrientes', 'fonte', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'])
+        && validString(data.codigo, 1, 12) && data.codigo.matches('^[0-9]{1,4}$')
+        && validString(data.grupo, 1, 120)
+        && validString(data.nome, 1, 180)
+        && isValidTacoNutrientes(data.nutrientes)
+        && validString(data.fonte, 20, 240)
+        && data.createdAt is timestamp && isRecent(data.updatedAt)
+        && validUid(data.createdBy) && validUid(data.updatedBy);
+    }
+
+    function isValidTacoAssociation(data, id) {
+      return hasRequiredFields(data, ['tacoId', 'alimentoId', 'updatedAt', 'updatedBy'])
+        && hasOnlyAllowedFields(data, ['tacoId', 'alimentoId', 'updatedAt', 'updatedBy'])
+        && validDocumentId(data.tacoId) && data.tacoId == id
+        && validDocumentId(data.alimentoId)
+        && isRecent(data.updatedAt) && validUid(data.updatedBy)
+        && exists(/databases/$(database)/documents/tabelaTaco/$(data.tacoId))
+        && exists(/databases/$(database)/documents/alimentos/$(data.alimentoId));
+    }
+
     function isValidFichaTecnica(data) {
       return hasRequiredFields(data, [
           'codigo', 'nome', 'categoria', 'descricao', 'porcoesPlanejadas', 'pesoPorcao', 'pesoUnidade',
@@ -499,9 +568,9 @@ service cloud.firestore {
     function validReferenciaComum(data) {
       return validString(data.nome, 1, 120)
         && validString(data.categoria, 1, 80)
-        && validString(data.metodo, 1, 240)
-        && validString(data.fonte, 1, 500)
-        && data.ano is int && data.ano >= 1500 && data.ano <= 3000
+        && validString(data.metodo, 0, 240)
+        && (!('fonte' in data) || validString(data.fonte, 0, 500))
+        && (!('ano' in data) || (data.ano is int && data.ano >= 1500 && data.ano <= 3000))
         && validString(data.observacoes, 0, 1000)
         && data.status in ['ativo', 'inativo']
         && data.historico is list && data.historico.size() <= 50
@@ -510,23 +579,27 @@ service cloud.firestore {
     }
 
     function isValidReferenciaFC(data) {
-      return hasRequiredFields(data, ['nome', 'categoria', 'pesoBruto', 'pesoLiquido', 'fatorCorrecao', 'metodo', 'fonte', 'ano', 'observacoes', 'status', 'historico', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'])
+      return hasRequiredFields(data, ['nome', 'categoria', 'fatorCorrecao', 'metodo', 'observacoes', 'status', 'historico', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'])
         && hasOnlyAllowedFields(data, ['nome', 'categoria', 'pesoBruto', 'pesoLiquido', 'fatorCorrecao', 'metodo', 'fonte', 'ano', 'observacoes', 'status', 'historico', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'])
         && validReferenciaComum(data)
-        && data.pesoBruto is number && data.pesoBruto > 0 && data.pesoBruto <= 1000000000
-        && data.pesoLiquido is number && data.pesoLiquido > 0 && data.pesoLiquido <= 1000000000
         && data.fatorCorrecao is number && data.fatorCorrecao > 0 && data.fatorCorrecao <= 1000000000
-        && data.fatorCorrecao == data.pesoBruto / data.pesoLiquido;
+        && ((('pesoBruto' in data) && ('pesoLiquido' in data)
+              && data.pesoBruto is number && data.pesoBruto > 0 && data.pesoBruto <= 1000000000
+              && data.pesoLiquido is number && data.pesoLiquido > 0 && data.pesoLiquido <= 1000000000
+              && data.fatorCorrecao == data.pesoBruto / data.pesoLiquido)
+          || (!('pesoBruto' in data) && !('pesoLiquido' in data)));
     }
 
     function isValidReferenciaIC(data) {
-      return hasRequiredFields(data, ['nome', 'categoria', 'pesoAntes', 'pesoDepois', 'indiceCoccao', 'metodo', 'fonte', 'ano', 'observacoes', 'status', 'historico', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'])
+      return hasRequiredFields(data, ['nome', 'categoria', 'indiceCoccao', 'metodo', 'observacoes', 'status', 'historico', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'])
         && hasOnlyAllowedFields(data, ['nome', 'categoria', 'pesoAntes', 'pesoDepois', 'indiceCoccao', 'metodo', 'fonte', 'ano', 'observacoes', 'status', 'historico', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'])
         && validReferenciaComum(data)
-        && data.pesoAntes is number && data.pesoAntes > 0 && data.pesoAntes <= 1000000000
-        && data.pesoDepois is number && data.pesoDepois > 0 && data.pesoDepois <= 1000000000
         && data.indiceCoccao is number && data.indiceCoccao > 0 && data.indiceCoccao <= 1000000000
-        && data.indiceCoccao == data.pesoDepois / data.pesoAntes;
+        && ((('pesoAntes' in data) && ('pesoDepois' in data)
+              && data.pesoAntes is number && data.pesoAntes > 0 && data.pesoAntes <= 1000000000
+              && data.pesoDepois is number && data.pesoDepois > 0 && data.pesoDepois <= 1000000000
+              && data.indiceCoccao == data.pesoDepois / data.pesoAntes)
+          || (!('pesoAntes' in data) && !('pesoDepois' in data)));
     }
 
     function isValidPlanejamento(data) {
@@ -690,22 +763,47 @@ service cloud.firestore {
 
     // ---------------------------------------------------------------
     // Perfis: qualquer conta autenticada pode criar apenas o próprio perfil limitado.
-    // Os dados pessoais só podem ser lidos pelo próprio usuário ou pelo Gestor.
+    // Os dados pessoais só podem ser lidos pelo próprio usuário, pelo Gestor ou por quem recebeu acesso ao backup.
     // ---------------------------------------------------------------
     match /usuarios/{uid} {
+      allow get, list: if temPermissao('database_backup');
+      allow create, update: if temPermissao('database_restore');
+      allow delete: if temPermissao('database_delete');
       allow get: if isDocOwner(uid) || chefe();
       allow list: if chefe();
 
       allow create: if isAuthenticated()
         && isOwner(uid)
         && uidUnchanged()
-        && isValidUser(request.resource.data)
+        && hasRequiredFields(request.resource.data, [
+          'nome', 'email', 'setor', 'cargo', 'matricula', 'telefone', 'dataAdmissao',
+          'observacoes', 'role', 'status', 'permissions', 'createdAt', 'updatedAt'
+        ])
+        && hasOnlyAllowedFields(request.resource.data, [
+          'nome', 'email', 'setor', 'cargo', 'matricula', 'telefone', 'dataAdmissao',
+          'observacoes', 'anotacoesPessoais', 'fotoPath', 'role', 'status', 'permissions',
+          'createdAt', 'updatedAt'
+        ])
+        && validString(request.resource.data.nome, 1, 120)
+        && validEmail(request.resource.data.email)
+        && validString(request.resource.data.setor, 0, 80)
+        && validString(request.resource.data.cargo, 0, 80)
+        && validString(request.resource.data.matricula, 0, 40)
+        && validString(request.resource.data.telefone, 0, 30)
+        && validDateString(request.resource.data.dataAdmissao)
+        && validString(request.resource.data.observacoes, 0, 500)
+        && (!('anotacoesPessoais' in request.resource.data)
+          || validString(request.resource.data.anotacoesPessoais, 0, 1000))
+        && (!('fotoPath' in request.resource.data)
+          || validString(request.resource.data.fotoPath, 0, 150))
+        && request.resource.data.permissions is map
+        && request.resource.data.permissions.keys().hasOnly([])
         && request.resource.data.role == 'funcionario'
         && request.resource.data.status == 'pendente'
         && request.resource.data.email == request.auth.token.email
         && semPermissoes(request.resource.data.permissions)
-        && request.resource.data.createdAt == request.time
-        && request.resource.data.updatedAt == request.time;
+        && isRecent(request.resource.data.createdAt)
+        && isRecent(request.resource.data.updatedAt);
 
       // Atualizações pessoais não revalidam o mapa completo de permissões, que é imutável
       // neste caminho. O Gestor continua sujeito à validação integral do perfil.
@@ -730,9 +828,14 @@ service cloud.firestore {
     }
 
     match /alimentos/{id} {
+      allow get, list: if temPermissao('database_backup');
+      allow create, update: if temPermissao('database_restore');
+      allow delete: if temPermissao('database_delete');
       allow read: if temPermissao('alimentos_view') || temPermissao('estoque_view')
         || temPermissao('movimentacoes_view') || temPermissao('relatorios_view')
         || temPermissao('ftp_view')
+        || temPermissao('ftp_referencias_manage')
+        || temPermissao('catalogos_edit')
         || temPermissao('dashboard_view') || temPermissao('recebimentos_view')
         || temPermissao('recebimentos_create');
 
@@ -754,6 +857,9 @@ service cloud.firestore {
     }
 
     match /lotes/{id} {
+      allow get, list: if temPermissao('database_backup');
+      allow create, update: if temPermissao('database_restore');
+      allow delete: if temPermissao('database_delete');
       allow read: if temPermissao('alimentos_view') || temPermissao('estoque_view')
         || temPermissao('movimentacoes_view') || temPermissao('relatorios_view')
         || temPermissao('ftp_view')
@@ -808,6 +914,9 @@ service cloud.firestore {
     }
 
     match /movimentacoes/{id} {
+      allow get, list: if temPermissao('database_backup');
+      allow create, update: if temPermissao('database_restore');
+      allow delete: if temPermissao('database_delete');
       allow read: if temPermissao('movimentacoes_view') || temPermissao('relatorios_view');
 
       allow create: if movimentoPodeSerCriado(request.resource.data)
@@ -840,10 +949,14 @@ service cloud.firestore {
     }
 
     match /notasEntrada/{id} {
+      allow get, list: if temPermissao('database_backup');
+      allow create, update: if temPermissao('database_restore');
+      allow delete: if temPermissao('database_delete');
       allow read: if temPermissao('recebimentos_view');
 
       allow create: if temPermissao('recebimentos_create')
         && isValidNotaEntrada(request.resource.data)
+        && validString(request.resource.data.numeroNota, 1, 80)
         && request.resource.data.status == 'aguardando'
         && request.resource.data.conferenciasCount == 0
         && request.resource.data.ultimaConferenciaId == ''
@@ -884,11 +997,13 @@ service cloud.firestore {
             && request.resource.data.itens == resource.data.itens
             && validString(request.resource.data.observacaoFechamento, 1, 300))
         );
-
       allow delete: if false;
     }
 
     match /recebimentos/{id} {
+      allow get, list: if temPermissao('database_backup');
+      allow create, update: if temPermissao('database_restore');
+      allow delete: if temPermissao('database_delete');
       allow read: if temPermissao('recebimentos_view');
 
       allow create: if temPermissao('recebimentos_view')
@@ -917,6 +1032,9 @@ service cloud.firestore {
     }
 
     match /fichasTecnicas/{id} {
+      allow get, list: if temPermissao('database_backup');
+      allow create, update: if temPermissao('database_restore');
+      allow delete: if temPermissao('database_delete') || temPermissao('ftp_manage');
       allow read: if temPermissao('ftp_view') || temPermissao('cardapios_view');
       allow create: if temPermissao('ftp_manage')
         && isValidFichaTecnica(request.resource.data)
@@ -936,10 +1054,12 @@ service cloud.firestore {
         && ((resource.data.historico.size() < 100
               && request.resource.data.historico.size() == resource.data.historico.size() + 1)
           || (resource.data.historico.size() == 100 && request.resource.data.historico.size() == 100));
-      allow delete: if false;
     }
 
     match /referenciasFC/{id} {
+      allow get, list: if temPermissao('database_backup');
+      allow create, update: if temPermissao('database_restore');
+      allow delete: if temPermissao('database_delete') || temPermissao('ftp_referencias_manage');
       allow read: if temPermissao('ftp_referencias_view');
       allow create: if temPermissao('ftp_referencias_manage')
         && isValidReferenciaFC(request.resource.data)
@@ -957,6 +1077,9 @@ service cloud.firestore {
     }
 
     match /referenciasIC/{id} {
+      allow get, list: if temPermissao('database_backup');
+      allow create, update: if temPermissao('database_restore');
+      allow delete: if temPermissao('database_delete') || temPermissao('ftp_referencias_manage');
       allow read: if temPermissao('ftp_referencias_view');
       allow create: if temPermissao('ftp_referencias_manage')
         && isValidReferenciaIC(request.resource.data)
@@ -973,41 +1096,32 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    match /referenciasFC/{id} {
+    match /associacoesReferenciasFTP/{id} {
+      allow get, list: if temPermissao('database_backup');
+      allow create, update: if temPermissao('database_restore');
+      allow delete: if temPermissao('database_delete');
       allow read: if temPermissao('ftp_referencias_view');
-      allow create: if temPermissao('ftp_referencias_manage')
-        && isValidReferenciaFC(request.resource.data)
-        && request.resource.data.createdAt == request.time
-        && request.resource.data.updatedAt == request.time
-        && request.resource.data.createdBy == request.auth.uid
-        && request.resource.data.updatedBy == request.auth.uid;
-      allow update: if temPermissao('ftp_referencias_manage')
-        && isValidReferenciaFC(request.resource.data)
-        && request.resource.data.createdAt == resource.data.createdAt
-        && request.resource.data.createdBy == resource.data.createdBy
-        && request.resource.data.updatedAt == request.time
-        && request.resource.data.updatedBy == request.auth.uid;
-      allow delete: if false;
-    }
-
-    match /referenciasIC/{id} {
-      allow read: if temPermissao('ftp_referencias_view');
-      allow create: if temPermissao('ftp_referencias_manage')
-        && isValidReferenciaIC(request.resource.data)
-        && request.resource.data.createdAt == request.time
-        && request.resource.data.updatedAt == request.time
-        && request.resource.data.createdBy == request.auth.uid
-        && request.resource.data.updatedBy == request.auth.uid;
-      allow update: if temPermissao('ftp_referencias_manage')
-        && isValidReferenciaIC(request.resource.data)
-        && request.resource.data.createdAt == resource.data.createdAt
-        && request.resource.data.createdBy == resource.data.createdBy
-        && request.resource.data.updatedAt == request.time
-        && request.resource.data.updatedBy == request.auth.uid;
-      allow delete: if false;
+      allow create, update: if temPermissao('ftp_referencias_manage')
+        && hasRequiredFields(request.resource.data, ['alimentoId', 'fcReferenciaId', 'fcyReferenciaId', 'updatedAt', 'updatedBy'])
+        && hasOnlyAllowedFields(request.resource.data, ['alimentoId', 'fcReferenciaId', 'fcyReferenciaId', 'updatedAt', 'updatedBy'])
+        && request.resource.data.alimentoId == id
+        && validDocumentId(request.resource.data.alimentoId)
+        && validString(request.resource.data.fcReferenciaId, 0, 150)
+        && validString(request.resource.data.fcyReferenciaId, 0, 150)
+        && isRecent(request.resource.data.updatedAt)
+        && request.resource.data.updatedBy == request.auth.uid
+        && exists(/databases/$(database)/documents/alimentos/$(id))
+        && (request.resource.data.fcReferenciaId == ''
+          || exists(/databases/$(database)/documents/referenciasFC/$(request.resource.data.fcReferenciaId)))
+        && (request.resource.data.fcyReferenciaId == ''
+          || exists(/databases/$(database)/documents/referenciasIC/$(request.resource.data.fcyReferenciaId)));
+      allow delete: if temPermissao('ftp_referencias_manage');
     }
 
     match /planejamentosProducao/{id} {
+      allow get, list: if temPermissao('database_backup');
+      allow create, update: if temPermissao('database_restore');
+      allow delete: if temPermissao('database_delete');
       allow read: if temPermissao('ftp_view');
       allow create: if temPermissao('ftp_plan') && isValidPlanejamento(request.resource.data)
         && request.resource.data.status == 'planejada'
@@ -1027,10 +1141,15 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'producaoId', 'updatedAt', 'updatedBy'])
         && existsAfter(/databases/$(database)/documents/producoes/$(request.resource.data.producaoId))
         && getAfter(/databases/$(database)/documents/producoes/$(request.resource.data.producaoId)).data.planejamentoId == id;
-      allow delete: if false;
+      allow delete: if resource.data.status == 'planejada'
+        && (temPermissao('ftp_manage')
+          || (temPermissao('ftp_plan') && resource.data.createdBy == request.auth.uid));
     }
 
     match /producoes/{id} {
+      allow get, list: if temPermissao('database_backup');
+      allow create, update: if temPermissao('database_restore');
+      allow delete: if temPermissao('database_delete');
       allow read: if temPermissao('ftp_view') || temPermissao('movimentacoes_view');
       allow create: if temPermissao('movimentacoes_create')
         && isValidProducao(request.resource.data)
@@ -1040,6 +1159,9 @@ service cloud.firestore {
     }
 
     match /cardapios/{id} {
+      allow get, list: if temPermissao('database_backup');
+      allow create, update: if temPermissao('database_restore');
+      allow delete: if temPermissao('database_delete');
       allow read: if temPermissao('cardapios_view');
       allow create: if temPermissao('cardapios_manage')
         && isValidCardapio(request.resource.data)
@@ -1057,6 +1179,9 @@ service cloud.firestore {
     }
 
     match /categorias/{id} {
+      allow get, list: if temPermissao('database_backup');
+      allow create, update: if temPermissao('database_restore');
+      allow delete: if temPermissao('database_delete');
       allow read: if temPermissao('catalogos_view');
       allow create: if (temPermissao('catalogos_create')
           && !('defaultId' in request.resource.data)
@@ -1088,6 +1213,9 @@ service cloud.firestore {
     }
 
     match /unidades/{id} {
+      allow get, list: if temPermissao('database_backup');
+      allow create, update: if temPermissao('database_restore');
+      allow delete: if temPermissao('database_delete');
       allow read: if temPermissao('catalogos_view') || temPermissao('ftp_view');
       allow create: if (temPermissao('catalogos_create')
           && !('defaultId' in request.resource.data)
@@ -1117,6 +1245,9 @@ service cloud.firestore {
     }
 
     match /desenvolvedores/{id} {
+      allow get, list: if temPermissao('database_backup');
+      allow create, update: if temPermissao('database_restore');
+      allow delete: if temPermissao('database_delete');
       allow read: if chefe();
       allow create: if chefe()
         && hasRequiredFields(request.resource.data, ['nome','funcao','email','observacao','createdAt','createdBy'])
@@ -1176,11 +1307,46 @@ service cloud.firestore {
     }
 
     match /anotacoes/{id} {
-      allow get, list: if podeLerAnotacao(resource.data);
+      allow get, list: if temPermissao('database_backup');
+      allow create, update: if temPermissao('database_restore');
+      allow delete: if temPermissao('database_delete');
+      allow get, list: if chefe() || podeLerAnotacao(resource.data);
       allow create: if podeCriarAnotacao(request.resource.data) && anotacaoValida(request.resource.data, id);
       allow update: if false;
       allow delete: if podeEscreverAnotacao(resource.data)
         && (resource.data.createdBy == request.auth.uid || chefe());
+    }
+
+    match /tabelaTaco/{id} {
+      allow get, list: if temPermissao('database_backup');
+      allow create, update: if temPermissao('database_restore');
+      allow delete: if temPermissao('database_delete');
+      allow read: if temPermissao('catalogos_view') || temPermissao('catalogos_create') || temPermissao('catalogos_edit');
+      allow create: if temPermissao('catalogos_create')
+        && isValidTacoFood(request.resource.data)
+        && id == 'taco-' + request.resource.data.codigo
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.updatedBy == request.auth.uid;
+      allow update: if temPermissao('catalogos_create')
+        && isValidTacoFood(request.resource.data)
+        && id == 'taco-' + request.resource.data.codigo
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.updatedBy == request.auth.uid;
+    }
+
+    match /associacoesTaco/{id} {
+      allow get, list: if temPermissao('database_backup');
+      allow create, update: if temPermissao('database_restore');
+      allow delete: if temPermissao('database_delete');
+      allow read: if temPermissao('catalogos_view') || temPermissao('catalogos_create') || temPermissao('catalogos_edit');
+      allow create, update: if temPermissao('catalogos_edit')
+        && isValidTacoAssociation(request.resource.data, id)
+        && request.resource.data.updatedBy == request.auth.uid;
+      allow delete: if temPermissao('catalogos_edit');
     }
 
     // Negação padrão: nenhuma outra coleção ou subcoleção é acessível pelo cliente.

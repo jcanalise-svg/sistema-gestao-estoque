@@ -15,6 +15,16 @@ export async function listarAlimentos() {
   }
 }
 
+export async function listarAlimentosParaAssociacao() {
+  try {
+    const snapshot = await getDocs(collection(db, COLECOES.alimentos));
+    return snapshot.docs.map((item) => ({ id: item.id, ...item.data() }))
+      .sort((a, b) => compararAlfabeticamente(a.nome, b.nome));
+  } catch (erro) {
+    throw new Error(`Erro ao carregar alimentos para associação: ${mensagemErroFirebase(erro)}`);
+  }
+}
+
 export async function salvarAlimento(dados, usuario) {
   try {
     const payload = {

@@ -111,7 +111,9 @@ function abrirFormulario(funcionario, container, contexto) {
     relatorios_export: "relatorios_view",
     ftp_manage: "ftp_view", ftp_plan: "ftp_view",
     ftp_referencias_manage: "ftp_referencias_view",
-    cardapios_manage: "cardapios_view"
+    cardapios_manage: "cardapios_view",
+    database_restore: "database_backup",
+    database_delete: "database_backup"
   };
   const aplicarDependencias = (origem) => {
     if (origem && dependencias[origem.dataset.capability] && origem.checked) {

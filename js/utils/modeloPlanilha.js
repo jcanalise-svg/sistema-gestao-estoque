@@ -33,37 +33,27 @@ export async function baixarModeloPlanilha(tipo) {
       ]
     },
     "referencia-fc": {
-      titulo: "MODELO DE REFERÊNCIA BIBLIOGRÁFICA DE FATOR DE CORREÇÃO",
+      titulo: "MODELO DE TABELA INTERNA DE FATOR DE CORREÇÃO",
       arquivo: "modelo-referencias-fator-correcao.xlsx",
-      cabecalhos: ["Nome do alimento", "Categoria", "Peso bruto de referência", "Peso líquido de referência", "Fator de correção", "Método de pré-preparo", "Fonte bibliográfica", "Ano da publicação", "Observações"],
-      larguras: [30, 22, 25, 25, 20, 32, 52, 20, 48],
+      cabecalhos: ["Grupo alimentar", "Alimento", "Apresentação / preparação", "FC"],
+      larguras: [30, 30, 34, 14],
       instrucoes: [
         ["Campo", "Como preencher"],
-        ["Nome do alimento / Categoria", "Obrigatórios. Use o nome e a categoria registrados na fonte."],
-        ["Peso bruto / Peso líquido", "Obrigatórios e numéricos, maiores que zero e na mesma unidade."],
-        ["Fator de correção", "Opcional para conferência. O sistema calcula PB ÷ PL e valida o valor informado."],
-        ["Método de pré-preparo", "Obrigatório. Registre as condições relevantes descritas pela fonte."],
-        ["Fonte bibliográfica / Ano", "Obrigatórios. Informe referência verificável (autor, título, edição, página ou DOI) e ano."],
-        ["Observações", "Opcional. Registre condições, variedade, parte comestível e outras ressalvas."],
-        ["Importação", "Registros repetidos da mesma fonte, método, alimento e ano podem atualizar o registro existente; o histórico é preservado."],
-        ["Integridade", "Não inclua valores sem fonte identificável. Diferentes fontes permanecem como registros separados."]
+        ["Grupo alimentar / Alimento / Apresentação", "Obrigatórios. Apresentação pode ficar vazia somente quando não se aplica."],
+        ["FC", "Obrigatório. Informe o fator de correção da tabela; o sistema aceita até seis casas decimais."],
+        ["Importação", "Valores idênticos de grupo, alimento e apresentação são ignorados para evitar duplicatas."]
       ]
     },
     "referencia-ic": {
-      titulo: "MODELO DE REFERÊNCIA BIBLIOGRÁFICA DE ÍNDICE DE COCÇÃO",
+      titulo: "MODELO DE TABELA INTERNA DE FATOR DE COCÇÃO",
       arquivo: "modelo-referencias-indice-coccao.xlsx",
-      cabecalhos: ["Nome do alimento", "Categoria", "Método de cocção", "Peso antes da cocção", "Peso após a cocção", "Índice de cocção", "Fonte bibliográfica", "Ano da publicação", "Observações"],
-      larguras: [30, 22, 32, 24, 24, 18, 52, 20, 48],
+      cabecalhos: ["Grupo alimentar", "Alimento", "Apresentação / preparação", "FCy"],
+      larguras: [30, 34, 36, 14],
       instrucoes: [
         ["Campo", "Como preencher"],
-        ["Nome do alimento / Categoria", "Obrigatórios. Use o nome e a categoria registrados na fonte."],
-        ["Método de cocção", "Obrigatório. Inclua equipamento, tempo ou condições relevantes quando disponíveis."],
-        ["Pesos antes / após cocção", "Obrigatórios e numéricos, maiores que zero e na mesma unidade."],
-        ["Índice de cocção", "Opcional para conferência. O sistema calcula peso após ÷ peso antes e valida o valor informado."],
-        ["Fonte bibliográfica / Ano", "Obrigatórios. Informe referência verificável (autor, título, edição, página ou DOI) e ano."],
-        ["Observações", "Opcional. Registre condições, variedade, cortes, equipamento e outras ressalvas."],
-        ["Importação", "Registros repetidos da mesma fonte, método, alimento e ano podem atualizar o registro existente; o histórico é preservado."],
-        ["Integridade", "Não inclua valores sem fonte identificável. Diferentes fontes permanecem como registros separados."]
+        ["Grupo alimentar / Alimento / Apresentação", "Obrigatórios. Apresentação pode ficar vazia somente quando não se aplica."],
+        ["FCy", "Obrigatório. Informe o fator de cocção da tabela; o sistema aceita até seis casas decimais."],
+        ["Importação", "Valores idênticos de grupo, alimento e apresentação são ignorados para evitar duplicatas."]
       ]
     }
   };

@@ -24,7 +24,7 @@ export const auth = getAuth(app);
 export const db = getFirestore(app);
 if (usaEmuladores) {
   connectAuthEmulator(auth, `http://${hostEmulador}:9099`);
-  connectFirestoreEmulator(db, hostEmulador, 8080);
+  connectFirestoreEmulator(db, hostEmulador, 8081);
 }
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: "select_account" });

@@ -1,4 +1,4 @@
-import { addDoc, collection, doc, getDocs, runTransaction, serverTimestamp, updateDoc } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+import { addDoc, collection, deleteDoc, doc, getDocs, runTransaction, serverTimestamp, updateDoc } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 import { db } from "../firebase.js";
 import { COLECOES } from "../config.js";
 import { mensagemErroFirebase } from "../utils/erros.js";
@@ -46,6 +46,15 @@ export async function salvarFichaTecnica(id, dados, usuario) {
   } catch (erro) { throw new Error(`Não foi possível salvar a ficha: ${mensagemErroFirebase(erro)}`); }
 }
 
+export async function excluirFichaTecnica(id) {
+  if (!id) throw new Error("Ficha técnica não identificada.");
+  try {
+    await deleteDoc(doc(db, COLECOES.fichasTecnicas, id));
+  } catch (erro) {
+    throw new Error(`Não foi possível excluir a ficha: ${mensagemErroFirebase(erro)}`);
+  }
+}
+
 export async function salvarPlanejamento(planejamento, usuario) {
   try {
     const referencia = await addDoc(collection(db, COLECOES.planejamentosProducao), {
@@ -71,6 +80,15 @@ export async function listarPlanejamentos() {
     return snapshot.docs.map((item) => ({ id: item.id, ...item.data() }))
       .sort((a, b) => millis(b.createdAt) - millis(a.createdAt));
   } catch (erro) { throw new Error(`Erro ao carregar planejamentos: ${mensagemErroFirebase(erro)}`); }
+}
+
+export async function excluirPlanejamento(id) {
+  if (!id) throw new Error("Planejamento de produção não identificado.");
+  try {
+    await deleteDoc(doc(db, COLECOES.planejamentosProducao, id));
+  } catch (erro) {
+    throw new Error(`Não foi possível excluir o planejamento: ${mensagemErroFirebase(erro)}`);
+  }
 }
 
 export async function listarProducoes() {
@@ -163,6 +181,8 @@ function normalizarFicha(dados, usuario) {
     unidade: textoLimpo(item.unidade, 40), pesoBruto: Number(item.pesoBruto), pesoLiquido: Number(item.pesoLiquido),
     unidadePreco: textoLimpo(item.unidadePreco || item.unidade, 40), precoUnitario: Number(item.precoUnitario || 0),
     observacoes: textoLimpo(item.observacoes, 300),
+    fcManual: item.fcManual == null || item.fcManual === "" ? null : Number(item.fcManual),
+    fcyManual: item.fcyManual == null || item.fcyManual === "" ? null : Number(item.fcyManual),
     fcReferencia: normalizarSnapshotReferencia("fc", item.fcReferencia),
     icReferencia: normalizarSnapshotReferencia("ic", item.icReferencia),
     fcMedido: normalizarMedicao("fc", item.fcMedido),
@@ -171,7 +191,7 @@ function normalizarFicha(dados, usuario) {
     icUtilizado: normalizarValorUtilizado(item.icUtilizado)
   }));
   if (!nome || !textoLimpo(dados.categoria, 60) || !ingredientes.length || ingredientes.length > 100) throw new Error("Informe nome, categoria e pelo menos um ingrediente (máximo de 100).");
-  if (ingredientes.some((item) => !item.alimentoId || !item.unidade || !Number.isFinite(item.pesoBruto) || item.pesoBruto < 0 || !Number.isFinite(item.pesoLiquido) || item.pesoLiquido < 0 || item.pesoLiquido > item.pesoBruto || !Number.isFinite(item.precoUnitario) || item.precoUnitario < 0)) throw new Error("Confira alimento, unidades, pesos bruto/líquido e preço dos ingredientes.");
+  if (ingredientes.some((item) => !item.alimentoId || !item.unidade || !Number.isFinite(item.pesoBruto) || item.pesoBruto < 0 || !Number.isFinite(item.pesoLiquido) || item.pesoLiquido < 0 || item.pesoLiquido > item.pesoBruto || !Number.isFinite(item.precoUnitario) || item.precoUnitario < 0 || [item.fcManual, item.fcyManual].some((valor) => valor !== null && (!Number.isFinite(valor) || valor <= 0 || valor > 1000000)))) throw new Error("Confira alimento, unidades, pesos bruto/líquido, preço e fatores FC/FCy dos ingredientes.");
   const porcoesPlanejadas = Number(dados.porcoesPlanejadas);
   if (!Number.isFinite(porcoesPlanejadas) || porcoesPlanejadas <= 0) throw new Error("O número de porções planejadas deve ser maior que zero.");
   const nutricional = Object.fromEntries(["energiaKcal", "carboidratos", "proteinas", "lipidios", "fibras", "sodio"].map((chave) => {
@@ -199,11 +219,10 @@ function normalizarSnapshotReferencia(tipo, referencia) {
   if (!referencia || typeof referencia !== "object") return null;
   const snapshot = {
     id: textoLimpo(referencia.id, 150), nome: textoLimpo(referencia.nome, 120),
-    categoria: textoLimpo(referencia.categoria, 80), metodo: textoLimpo(referencia.metodo, 240),
-    fonte: textoLimpo(referencia.fonte, 500), ano: Number(referencia.ano)
+    categoria: textoLimpo(referencia.categoria, 80), metodo: textoLimpo(referencia.metodo, 240)
   };
-  if (tipo === "fc") return { ...snapshot, pesoBruto: Number(referencia.pesoBruto), pesoLiquido: Number(referencia.pesoLiquido), valor: Number(referencia.fatorCorrecao) };
-  return { ...snapshot, pesoAntes: Number(referencia.pesoAntes), pesoDepois: Number(referencia.pesoDepois), valor: Number(referencia.indiceCoccao) };
+  if (tipo === "fc") return { ...snapshot, valor: Number(referencia.fatorCorrecao) };
+  return { ...snapshot, valor: Number(referencia.indiceCoccao) };
 }
 
 function normalizarMedicao(tipo, medicao) {

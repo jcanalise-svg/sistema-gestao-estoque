@@ -8,6 +8,7 @@ import { mostrarToast } from "../views/toast.js";
 import { definirCarregando, formularioValido } from "../views/formularios.js";
 
 const REFEICOES = ["Café da manhã", "Lanche da manhã", "Almoço", "Lanche da tarde", "Jantar", "Ceia"];
+const ORDENACAO_PT = new Intl.Collator("pt-BR", { sensitivity: "base", numeric: true });
 
 export async function renderizar(container, contexto) {
   container.innerHTML = '<div class="page-loading">Carregando planejamento de cardápios...</div>';
@@ -15,18 +16,20 @@ export async function renderizar(container, contexto) {
     const [cardapios, fichas] = await Promise.all([listarCardapios(), listarFichasTecnicas()]);
     const podeGerenciar = temPermissao(contexto.perfil, "cardapios_manage");
     const ativas = fichas.filter((ficha) => ficha.status === "ativa");
-    container.innerHTML = `<section class="page-toolbar"><div><h2>Planejamento de Cardápios</h2><p>Organize refeições usando fichas técnicas autorizadas. O planejamento não movimenta o estoque.</p></div>${podeGerenciar ? '<button class="button button-primary" id="novo-cardapio">＋ Novo planejamento</button>' : ""}</section><section class="info-note">Este módulo consulta fichas técnicas para padronizar as preparações. O estoque só muda quando uma produção real é confirmada no módulo correspondente.</section><section class="panel"><div class="filter-row filter-wrap"><label class="search-field"><span>⌕</span><input id="busca-cardapio" type="search" placeholder="Buscar cardápio, refeição ou preparação" aria-label="Buscar cardápios"></label><label class="filter-date">Data<select id="filtro-data-cardapio"><option value="">Todas</option>${[...new Set(cardapios.map((item) => item.data).filter(Boolean))].sort().map((data) => `<option value="${escaparHtml(data)}">${escaparHtml(formatarData(data))}</option>`).join("")}</select></label><label class="checkbox-row"><input id="incluir-cardapios-inativos" type="checkbox"><span>Incluir inativos</span></label><span class="result-count">${cardapios.length} planejamento(s)</span></div><div id="tabela-cardapios">${montarTabela(cardapios, podeGerenciar)}</div></section>`;
+    container.innerHTML = `<section class="page-toolbar"><div><h2>Planejamento de Cardápios</h2><p>Organize refeições usando fichas técnicas autorizadas. O planejamento não movimenta o estoque.</p></div>${podeGerenciar ? '<button class="button button-primary" id="novo-cardapio">＋ Novo planejamento</button>' : ""}</section><section class="info-note">Este módulo consulta fichas técnicas para padronizar as preparações. O estoque só muda quando uma produção real é confirmada no módulo correspondente.</section><section class="panel"><div class="filter-row filter-wrap"><label class="search-field"><span>⌕</span><input id="busca-cardapio" type="search" placeholder="Buscar cardápio, refeição ou preparação" aria-label="Buscar cardápios"></label><label class="filter-date">Data<select id="filtro-data-cardapio"><option value="">Todas</option>${[...new Set(cardapios.map((item) => item.data).filter(Boolean))].sort().map((data) => `<option value="${escaparHtml(data)}">${escaparHtml(formatarData(data))}</option>`).join("")}</select></label><label class="filter-date">Ordenar por<select id="ordenar-cardapios"><option value="data-crescente">Data: mais antiga</option><option value="data-decrescente">Data: mais recente</option><option value="cardapio-az">Cardápio: A–Z</option><option value="refeicao-az">Refeição: A–Z</option></select></label><label class="checkbox-row"><input id="incluir-cardapios-inativos" type="checkbox"><span>Incluir inativos</span></label><span class="result-count">${cardapios.length} planejamento(s)</span></div><div id="tabela-cardapios">${montarTabela(cardapios, podeGerenciar)}</div></section>`;
     const atualizar = () => {
       const termo = container.querySelector("#busca-cardapio").value.toLocaleLowerCase("pt-BR");
       const data = container.querySelector("#filtro-data-cardapio").value;
+      const ordenacao = container.querySelector("#ordenar-cardapios").value;
       const incluirInativos = container.querySelector("#incluir-cardapios-inativos").checked;
       const lista = cardapios.filter((item) => (incluirInativos || item.status !== "inativo") && (!data || item.data === data)
         && `${item.nome} ${item.refeicao} ${(item.preparacoes || []).map((prep) => prep.fichaNome).join(" ")}`.toLocaleLowerCase("pt-BR").includes(termo));
-      container.querySelector("#tabela-cardapios").innerHTML = montarTabela(lista, podeGerenciar);
+      container.querySelector("#tabela-cardapios").innerHTML = montarTabela(lista, podeGerenciar, ordenacao);
       ligarAcoes(container, lista, fichas, contexto);
     };
     container.querySelector("#busca-cardapio").addEventListener("input", atualizar);
     container.querySelector("#filtro-data-cardapio").addEventListener("change", atualizar);
+    container.querySelector("#ordenar-cardapios").addEventListener("change", atualizar);
     container.querySelector("#incluir-cardapios-inativos").addEventListener("change", atualizar);
     container.querySelector("#novo-cardapio")?.addEventListener("click", () => abrirEditor(null, ativas, contexto, container));
     ligarAcoes(container, cardapios, fichas, contexto);
@@ -36,9 +39,25 @@ export async function renderizar(container, contexto) {
   }
 }
 
-function montarTabela(cardapios, podeGerenciar) {
+function montarTabela(cardapios, podeGerenciar, ordenacao = "data-crescente") {
   if (!cardapios.length) return '<div class="empty-state"><span>▦</span><p>Nenhum planejamento de cardápio encontrado.</p></div>';
-  return `<div class="table-wrap"><table class="data-table"><thead><tr><th>Data / refeição</th><th>Cardápio</th><th>Preparações</th><th>Porções planejadas</th><th>Status</th><th>Ações</th></tr></thead><tbody>${cardapios.map((item) => `<tr><td>${escaparHtml(formatarData(item.data))}<small class="cell-subtitle">${escaparHtml(item.refeicao)}</small></td><td>${escaparHtml(item.nome)}</td><td>${(item.preparacoes || []).map((prep) => escaparHtml(prep.fichaNome)).join(" · ")}</td><td>${(item.preparacoes || []).reduce((soma, prep) => soma + Number(prep.porcoes || 0), 0)}</td><td><span class="status-pill ${item.status === "inativo" ? "status-blocked" : "status-ok"}">${item.status === "inativo" ? "Inativo" : "Ativo"}</span></td><td>${podeGerenciar ? `<div class="table-actions"><button class="button button-small button-secondary" data-editar-cardapio="${escaparHtml(item.id)}">Editar</button><button class="button button-small button-secondary" data-alterar-cardapio="${escaparHtml(item.id)}">${item.status === "inativo" ? "Ativar" : "Inativar"}</button></div>` : "—"}</td></tr>`).join("")}</tbody></table></div>`;
+  const grupos = new Map();
+  const dataDirecao = ordenacao === "data-decrescente" ? -1 : 1;
+  [...cardapios]
+    .sort((a, b) => {
+      const ordemData = (a.data || "9999-99-99").localeCompare(b.data || "9999-99-99") * dataDirecao;
+      if (ordemData) return ordemData;
+      const ordemNome = ORDENACAO_PT.compare(a.nome || "", b.nome || "");
+      const ordemRefeicao = ORDENACAO_PT.compare(a.refeicao || "", b.refeicao || "");
+      return ordenacao === "cardapio-az" ? ordemNome || ordemRefeicao : ordemRefeicao || ordemNome;
+    })
+    .forEach((item) => {
+      const data = item.data || "";
+      if (!grupos.has(data)) grupos.set(data, []);
+      grupos.get(data).push(item);
+    });
+  const linhas = [...grupos.entries()].map(([data, itens]) => `<tr class="table-group-row"><th colspan="6" scope="row">${data ? escaparHtml(formatarData(data)) : "Sem data"}<small class="cell-subtitle">${itens.length} planejamento(s)</small></th></tr>${itens.map((item) => `<tr><td>${escaparHtml(item.refeicao || "—")}</td><td>${escaparHtml(item.nome)}</td><td>${(item.preparacoes || []).map((prep) => escaparHtml(prep.fichaNome)).join(" · ")}</td><td>${(item.preparacoes || []).reduce((soma, prep) => soma + Number(prep.porcoes || 0), 0)}</td><td><span class="status-pill ${item.status === "inativo" ? "status-blocked" : "status-ok"}">${item.status === "inativo" ? "Inativo" : "Ativo"}</span></td><td>${podeGerenciar ? `<div class="table-actions"><button class="button button-small button-secondary" data-editar-cardapio="${escaparHtml(item.id)}">Editar</button><button class="button button-small button-secondary" data-alterar-cardapio="${escaparHtml(item.id)}">${item.status === "inativo" ? "Ativar" : "Inativar"}</button></div>` : "—"}</td></tr>`).join("")}`).join("");
+  return `<div class="table-wrap"><table class="data-table"><thead><tr><th>Refeição</th><th>Cardápio</th><th>Preparações</th><th>Porções planejadas</th><th>Status</th><th>Ações</th></tr></thead><tbody>${linhas}</tbody></table></div>`;
 }
 
 function ligarAcoes(container, cardapios, fichas, contexto) {

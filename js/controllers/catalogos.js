@@ -31,7 +31,7 @@ export async function renderizar(container, contexto, abaInicial = "categorias")
       <section class="page-toolbar"><div><h2>Categorias e unidades</h2><p>${podeCriar ? "Gerencie as opções disponíveis para o cadastro de alimentos." : "Consulte as opções disponíveis para os alimentos."}</p></div></section>
       <section class="panel">
         <div class="catalog-tabs" role="tablist" aria-label="Tipo de cadastro">
-          ${Object.entries(catalogos).map(([tipo, item]) => `<button type="button" class="catalog-tab ${tipo === aba ? "is-active" : ""}" role="tab" aria-selected="${tipo === aba}" data-catalog-tab="${tipo}">${item.icone} ${item.plural} <span>${tipo === "categorias" ? categorias.length : unidades.length}</span></button>`).join("")}
+          ${Object.entries(catalogos).map(([tipo, item]) => `<button type="button" class="catalog-tab ${tipo === aba ? "is-active" : ""}" role="tab" aria-selected="${tipo === aba}" data-catalog-tab="${tipo}">${item.icone} ${tipo === "unidades" ? "Unidades de Medida" : item.plural} <span>${tipo === "categorias" ? categorias.length : unidades.length}</span></button>`).join("")}
         </div>
         ${montarConteudo(aba, aba === "categorias" ? categorias : unidades, podeCriar, podeEditar, podeExcluir)}
       </section>`;
