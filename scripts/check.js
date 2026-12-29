@@ -104,7 +104,12 @@ const idsCriadosPelasTelas = new Set([
   "arquivo-importar-catalogo", "categoria-padrao-catalogo", "resultado-importar-catalogo",
   "analisar-importar-catalogo", "confirmar-importar-catalogo", "cancelar-importar-catalogo",
   "form-ftp", "fechar-ftp-detalhe", "imprimir-ficha", "form-planejar-ftp", "form-confirmar-producao", "fechar-detalhe-producao",
-  "form-cardapio"
+  "form-cardapio", "admin-logo-file", "admin-logo-upload", "admin-logo-remove",
+  "form-confirmar-backup", "form-apagar-banco", "form-restaurar-banco",
+  "form-editar-unidade", "form-entrada-lote", "form-referencia-ftp", "arquivo-referencias-ftp",
+  "resultado-referencias-ftp", "analisar-referencias-ftp", "confirmar-referencias-ftp",
+  "atualizar-referencias-existentes", "cancelar-importar-referencias", "fechar-composicao-taco",
+  "form-associar-taco", "arquivo-taco", "previa-taco", "analisar-taco", "confirmar-taco", "cancelar-importacao-taco"
 ]);
 for (const arquivo of arquivos) {
   const codigo = readFileSync(arquivo, "utf8");
@@ -203,8 +208,8 @@ const casosPermissao = [
   ["Permissão efetiva de conferência acompanha acesso à tela", permissoesEfetivas(perfilVisualizaConferencia).recebimentos_conferir, true],
   ["Estoquista não movimenta estoque geral", temPermissao(perfilEstoquista, "movimentacoes_create"), false],
   ["Estoquista não edita alimentos", temPermissao(perfilEstoquista, "alimentos_edit"), false],
-  ["Nutricionista mantém operações existentes sem acesso implícito a FTP ou cardápios", CHAVES_PERMISSOES.every((chave) =>
-    ["ftp_view", "ftp_manage", "ftp_plan", "cardapios_view", "cardapios_manage"].includes(chave) ? !temPermissao(perfilNutricionista, chave) : temPermissao(perfilNutricionista, chave)), true],
+  ["Nutricionista mantém operações existentes sem acesso implícito a módulos especializados", CHAVES_PERMISSOES.every((chave) =>
+    ["ftp_view", "ftp_manage", "ftp_plan", "ftp_referencias_view", "ftp_referencias_manage", "cardapios_view", "cardapios_manage", "database_backup", "database_restore", "database_delete"].includes(chave) ? !temPermissao(perfilNutricionista, chave) : temPermissao(perfilNutricionista, chave)), true],
   ["Gestor mantém acesso completo", CHAVES_PERMISSOES.every((chave) => temPermissao({ role: "chefe", status: "aprovado" }, chave)), true],
   ["Perfil legado mantém cadastro de alimentos", temPermissao(perfilLegado, "alimentos_create"), true],
   ["Perfil legado não ganha exclusão de alimentos", temPermissao(perfilLegado, "alimentos_delete"), false],

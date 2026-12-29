@@ -2,6 +2,9 @@
   "firestore": {
     "rules": "firestore.rules"
   },
+  "storage": {
+    "rules": "storage.rules"
+  },
   "emulators": {
     "auth": {
       "port": 9099
@@ -9,14 +12,18 @@
     "firestore": {
       "port": 8081
     },
+    "storage": {
+      "port": 9199
+    },
     "ui": {
-      "enabled": true,
+      "enabled": false,
       "port": 4000
     },
     "singleProjectMode": true,
     "apphosting": {
       "port": 5002,
-      "rootDirectory": "."
+      "rootDirectory": "./",
+      "startCommand": "npm run dev"
     },
     "functions": {
       "port": 5001
@@ -24,15 +31,11 @@
     "database": {
       "port": 9000
     },
-
     "hosting": {
       "port": 5000
     },
     "pubsub": {
       "port": 8085
-    },
-    "storage": {
-      "port": 9199
     },
     "eventarc": {
       "port": 9299

@@ -112,16 +112,17 @@ export function permissoesPadraoPorCargo(cargo) {
 export function podeAcessarRota(perfil, rota) {
   if (!perfil || !rota) return false;
   if (rota.acessoGestor) return podeAdministrarEquipe(perfil);
+  if (rota.acessoAdminOuBanco) return perfil.role === PERFIL.chefe || ["database_backup", "database_restore", "database_delete"].some((chave) => temPermissao(perfil, chave));
   if (rota.acessoFluxograma) return ROTAS_SISTEMA.some((candidata) => candidata.fluxo && podeAcessarRota(perfil, candidata));
   if (rota.acessoAlguma?.length) return rota.acessoAlguma.some((chave) => temPermissao(perfil, chave));
   return rota.acesso?.every((chave) => temPermissao(perfil, chave)) ?? true;
 }
 
 export function permissoesEfetivas(perfil) {
+  const permissoes = perfil?.permissions || {};
   if (perfil?.role === PERFIL.chefe) {
     return Object.fromEntries(CHAVES_PERMISSOES.map((chave) => [chave, true]));
   }
-  const permissoes = perfil?.permissions || {};
   if (CHAVES_PERMISSOES.some((chave) => Object.prototype.hasOwnProperty.call(permissoes, chave))) {
     return permissoesConferenciaVinculada({
       ...PERMISSOES_PADRAO,

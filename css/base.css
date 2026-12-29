@@ -1,16 +1,17 @@
 /* Design system: identidade, tipografia, cores e padrões de foco. */
 :root {
   color-scheme: light;
-  --green-950:#123b2b; --green-900:#174b35; --green-800:#1e6c4b; --green-700:#2b8a60;
+  --system-primary:#1e6c4b; --system-bg:#f5f8f6; --system-font-size:15px;
+  --green-950:#123b2b; --green-900:#174b35; --green-800:var(--system-primary); --green-700:#2b8a60;
   --green-100:#e5f3ea; --green-50:#f2f8f4;
-  --ink:#1b2c23; --muted:#69786f; --line:#e2e9e4; --surface:#fff; --bg:#f5f8f6;
+  --ink:#1b2c23; --muted:#69786f; --line:#e2e9e4; --surface:#fff; --bg:var(--system-bg);
   --red:#b83d39; --red-bg:#fff0ef; --orange:#986019; --orange-bg:#fff5e5;
   --blue:#356b8e; --blue-bg:#edf5fb; --radius:16px; --shadow:0 10px 30px rgba(26,58,40,.07);
   font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
 }
 * { box-sizing:border-box; }
 html { min-width:320px; background:var(--bg); scroll-behavior:smooth; }
-body { margin:0; color:var(--ink); background:var(--bg); font-size:15px; line-height:1.55; -webkit-font-smoothing:antialiased; }
+body { margin:0; color:var(--ink); background:var(--bg); font-size:var(--system-font-size); line-height:1.55; -webkit-font-smoothing:antialiased; }
 button,input,select,textarea { font:inherit; }
 button { cursor:pointer; }
 button:disabled { cursor:wait; opacity:.65; }

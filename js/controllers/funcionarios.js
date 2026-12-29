@@ -1,4 +1,5 @@
 import { listarFuncionarios, atualizarFuncionario, definirStatusFuncionario, removerFuncionario } from "../models/funcionarios.js";
+import { enviarRedefinicaoSenhaGestor } from "../models/auth.js";
 import { CARGOS_PADRAO, STATUS_USUARIO } from "../config.js";
 import { GRUPOS_PERMISSOES, podeAdministrarEquipe, permissoesEfetivas } from "../utils/permissoes.js";
 import { escaparHtml } from "../utils/sanitizar.js";
@@ -6,7 +7,7 @@ import { abrirModal, fecharModal } from "../views/modal.js";
 import { mostrarToast } from "../views/toast.js";
 import { dadosDoFormulario, formularioValido, definirCarregando } from "../views/formularios.js";
 
-export async function renderizar(container, contexto) {
+export async function renderizar(container, contexto, opcoes = {}) {
   if (!podeAdministrarEquipe(contexto.perfil)) {
     container.innerHTML = '<div class="error-state"><h3>Acesso restrito</h3><p>Somente o Gestor pode gerenciar cargos, acessos e equipe.</p></div>';
     return;
@@ -26,12 +27,12 @@ export async function renderizar(container, contexto) {
     const papelDaSessao = perfilDaSessao.role === "chefe" ? "Gestor" : "Funcionário";
     const pendentes = funcionarios.filter((item) => item.status === STATUS_USUARIO.pendente).length;
     const textoPendentes = pendentes === 0 ? "Nenhuma solicitação pendente." : pendentes === 1 ? "1 solicitação pendente." : `${pendentes} solicitações pendentes.`;
-    container.innerHTML = `<section class="page-toolbar"><div><h2>Equipe, cargos e permissões</h2><p>${textoPendentes} Configure cada tela e ação antes de aprovar um usuário.</p></div><button type="button" class="button button-secondary" id="atualizar-funcionarios">Atualizar lista</button></section>
+    container.innerHTML = `<section class="page-toolbar"><div><h2>${opcoes.modoAdministracao ? "Permissões" : "Equipe, cargos e permissões"}</h2><p>${textoPendentes} Configure cada tela e ação antes de aprovar um usuário.</p></div><button type="button" class="button button-secondary" id="atualizar-funcionarios">Atualizar lista</button></section>
       <section class="info-note active-profile-note"><strong>Perfil desta sessão</strong><span>${escaparHtml(perfilDaSessao.nome || contexto.usuario.nome || "Sem nome")} · ${escaparHtml(perfilDaSessao.email || contexto.usuario.email || "E-mail não informado")}</span><span>Cargo: ${escaparHtml(cargoDaSessao)} · Acesso do sistema: ${escaparHtml(papelDaSessao)} · Status: ${escaparHtml(rotuloStatus(perfilDaSessao.status))}</span><code>UID: ${escaparHtml(uidAtual)}</code></section>
       <section class="info-note permission-explanation">O cargo identifica a função; os acessos são definidos separadamente pelas permissões abaixo. Selecionar um cargo não libera funções automaticamente. A equipe, os desenvolvedores e a administração técnica permanecem exclusivos do Gestor.</section>
       ${emailsDuplicados.size ? '<section class="warning-note duplicate-account-warning">Há e-mails repetidos. A identificação “Conta atual” e o UID mostram qual perfil pertence à sessão autenticada. Confira esses dados antes de excluir qualquer cadastro.</section>' : ""}
       <section class="panel"><div class="filter-row"><label class="search-field"><span>⌕</span><input type="search" id="busca-funcionario" placeholder="Buscar por nome ou e-mail" aria-label="Buscar funcionários"></label><span class="result-count">${funcionarios.length} cadastro(s)</span></div><div id="tabela-funcionarios">${montarTabela(funcionarios, uidAtual, emailsDuplicados)}</div></section>`;
-    container.querySelector("#atualizar-funcionarios").addEventListener("click", () => renderizar(container, contexto));
+    container.querySelector("#atualizar-funcionarios").addEventListener("click", () => renderizar(container, contexto, opcoes));
     container.querySelector("#busca-funcionario").addEventListener("input", (evento) => {
       const termo = evento.target.value.toLocaleLowerCase("pt-BR");
       const filtrados = funcionarios.filter((item) => `${item.nome} ${item.email}`.toLocaleLowerCase("pt-BR").includes(termo));
@@ -51,7 +52,7 @@ function montarTabela(lista, uidAtual, emailsDuplicados) {
     const cargo = item.role === "chefe" ? "Gestor" : normalizarCargo(item.cargo || "Administrador");
     const emailDuplicado = emailsDuplicados.has(item.email.trim().toLocaleLowerCase("pt-BR"));
     const perfilAtual = item.id === uidAtual;
-    return `<tr class="${perfilAtual ? "active-profile-row" : ""}"><td><strong>${escaparHtml(item.nome || "Sem nome")}</strong><small class="cell-subtitle">${escaparHtml(item.email)}</small><small class="employee-uid">UID: <code>${escaparHtml(item.id)}</code></small>${perfilAtual ? '<span class="status-pill status-ok">Conta atual</span>' : ""}${emailDuplicado ? '<span class="status-pill status-warning">E-mail duplicado</span>' : ""}</td><td>${escaparHtml(item.setor || "—")}</td><td>${escaparHtml(cargo)}</td><td><span class="status-pill ${classeStatus(item.status)}">${rotuloStatus(item.status)}</span></td><td><div class="table-actions">${item.status === STATUS_USUARIO.pendente ? `<button class="button button-small button-secondary" data-edit="${escaparHtml(item.id)}">Cargo e acessos</button><button class="button button-small button-primary" data-approve="${escaparHtml(item.id)}">Aprovar</button><button class="button button-small button-danger-ghost" data-reject="${escaparHtml(item.id)}">Recusar</button>` : `<button class="button button-small button-secondary" data-edit="${escaparHtml(item.id)}">Editar acessos</button>`}${item.status === STATUS_USUARIO.aprovado ? `<button class="button button-small button-danger-ghost" data-block="${escaparHtml(item.id)}">Bloquear</button>` : item.status === STATUS_USUARIO.bloqueado ? `<button class="button button-small button-secondary" data-unblock="${escaparHtml(item.id)}">Desbloquear</button>` : ""}<button class="button button-small button-danger-ghost" data-remove="${escaparHtml(item.id)}">Excluir cadastro</button></div></td></tr>`;
+    return `<tr class="${perfilAtual ? "active-profile-row" : ""}"><td><strong>${escaparHtml(item.nome || "Sem nome")}</strong><small class="cell-subtitle">${escaparHtml(item.email)}</small><small class="employee-uid">UID: <code>${escaparHtml(item.id)}</code></small>${perfilAtual ? '<span class="status-pill status-ok">Conta atual</span>' : ""}${emailDuplicado ? '<span class="status-pill status-warning">E-mail duplicado</span>' : ""}</td><td>${escaparHtml(item.setor || "—")}</td><td>${escaparHtml(cargo)}</td><td><span class="status-pill ${classeStatus(item.status)}">${rotuloStatus(item.status)}</span></td><td><div class="table-actions">${item.status === STATUS_USUARIO.pendente ? `<button class="button button-small button-secondary" data-edit="${escaparHtml(item.id)}">Cargo e acessos</button><button class="button button-small button-primary" data-approve="${escaparHtml(item.id)}">Aprovar</button><button class="button button-small button-danger-ghost" data-reject="${escaparHtml(item.id)}">Recusar</button>` : `<button class="button button-small button-secondary" data-edit="${escaparHtml(item.id)}">Editar acessos</button>`}<button class="button button-small button-secondary" data-reset-password="${escaparHtml(item.id)}">Enviar redefinição de senha</button>${item.status === STATUS_USUARIO.aprovado ? `<button class="button button-small button-danger-ghost" data-block="${escaparHtml(item.id)}">Bloquear</button>` : item.status === STATUS_USUARIO.bloqueado ? `<button class="button button-small button-secondary" data-unblock="${escaparHtml(item.id)}">Desbloquear</button>` : ""}<button class="button button-small button-danger-ghost" data-remove="${escaparHtml(item.id)}">Excluir cadastro</button></div></td></tr>`;
   });
   return `<div class="table-wrap"><table class="data-table"><thead><tr><th>Usuário / UID</th><th>Setor</th><th>Cargo / função</th><th>Status</th><th>Ações</th></tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
 }
@@ -62,6 +63,20 @@ function ligarAcoes(container, funcionarios, contexto) {
   container.querySelectorAll("[data-block]").forEach((botao) => botao.addEventListener("click", () => { if (window.confirm("Bloquear o acesso deste usuário?")) alterarStatus(botao.dataset.block, STATUS_USUARIO.bloqueado, container, contexto); }));
   container.querySelectorAll("[data-unblock]").forEach((botao) => botao.addEventListener("click", () => alterarStatus(botao.dataset.unblock, STATUS_USUARIO.aprovado, container, contexto)));
   container.querySelectorAll("[data-edit]").forEach((botao) => botao.addEventListener("click", () => abrirFormulario(funcionarios.find((item) => item.id === botao.dataset.edit), container, contexto)));
+  container.querySelectorAll("[data-reset-password]").forEach((botao) => botao.addEventListener("click", async () => {
+    const item = funcionarios.find((usuario) => usuario.id === botao.dataset.resetPassword);
+    if (!item?.email) return mostrarToast("Este cadastro não tem um e-mail válido.", "erro");
+    if (!window.confirm(`Enviar um link para redefinir a senha de ${item.nome || item.email} (${item.email})? O usuário escolherá a própria senha pelo link.`)) return;
+    botao.disabled = true;
+    try {
+      await enviarRedefinicaoSenhaGestor(contexto.perfil, item.email);
+      mostrarToast(`Link de redefinição enviado para ${item.email}.`);
+    } catch (erro) {
+      mostrarToast(erro.message, "erro");
+    } finally {
+      botao.disabled = false;
+    }
+  }));
   container.querySelectorAll("[data-remove]").forEach((botao) => botao.addEventListener("click", async () => {
     const item = funcionarios.find((usuario) => usuario.id === botao.dataset.remove);
     const avisoContaAtual = item?.id === contexto.usuario.uid ? " Este é o perfil da sua sessão atual; você poderá perder o acesso depois da exclusão." : "";
@@ -88,11 +103,13 @@ function abrirFormulario(funcionario, container, contexto) {
     <label for="func-nome">Nome completo *</label><input id="func-nome" name="nome" required maxlength="120" value="${escaparHtml(funcionario.nome)}">
     <label for="func-email">E-mail de acesso</label><input id="func-email" name="email" type="email" required maxlength="160" value="${escaparHtml(funcionario.email)}" readonly><small class="muted">O e-mail de login é gerenciado no Firebase Authentication.</small>
     <div class="form-grid"><div><label for="func-setor">Setor</label><input id="func-setor" name="setor" maxlength="80" value="${escaparHtml(funcionario.setor)}"></div><div><label for="func-cargo">Cargo / função *</label><select id="func-cargo" name="cargoPreset" required>${opcoesCargo}</select></div></div>
+    <p class="warning-note" id="aviso-acesso-total-gestor" ${cargoSelecionado === "Gestor" ? "" : "hidden"}><strong>Acesso total de Gestor:</strong> ao salvar, este perfil poderá usar todos os módulos e ações, inclusive banco de dados, equipe, desenvolvedores e administração. Conceda esse cargo somente a uma pessoa de confiança.</p>
     <div class="form-grid"><div><label for="func-matricula">Matrícula</label><input id="func-matricula" name="matricula" maxlength="40" value="${escaparHtml(funcionario.matricula)}"></div><div><label for="func-telefone">Telefone / WhatsApp</label><input id="func-telefone" name="telefone" maxlength="30" value="${escaparHtml(funcionario.telefone)}"></div></div>
     <label for="func-admissao">Data de admissão</label><input id="func-admissao" name="dataAdmissao" type="date" value="${escaparHtml(funcionario.dataAdmissao)}">
     <label for="func-observacoes">Observações</label><textarea id="func-observacoes" name="observacoes" rows="2" maxlength="500">${escaparHtml(funcionario.observacoes)}</textarea>
     <div class="form-separator"></div><h3>Telas e funcionalidades</h3>
     <p class="info-note">O cargo não concede acesso por si só; configure as telas e ações na matriz abaixo. Acessar a tela de conferência também permite conferir produtos; criar e encerrar notas são permissões separadas.</p>
+    <div class="permission-bulk-actions"><button type="button" class="button button-secondary button-small" id="permissoes-marcar-todas">Marcar todas</button><button type="button" class="button button-secondary button-small" id="permissoes-limpar-todas">Desmarcar todas</button></div>
     <div id="matriz-permissoes" class="permission-groups">${grupos}</div>
     <section class="permission-fixed"><strong>Exclusivo do Gestor</strong><span>Gerenciar usuários e permissões; gerenciar a equipe de desenvolvedores; acessar backup e exclusão do banco.</span></section>
     <section class="permission-fixed"><strong>Disponível para cada usuário</strong><span>Editar o próprio perfil, senha e anotações pessoais.</span></section>
@@ -101,6 +118,7 @@ function abrirFormulario(funcionario, container, contexto) {
 
   const form = document.getElementById("form-funcionario");
   const cargoInput = form.querySelector("#func-cargo");
+  const avisoGestor = form.querySelector("#aviso-acesso-total-gestor");
   const checkboxes = [...form.querySelectorAll("[data-capability]")];
   const dependencias = {
     alimentos_create: "alimentos_view", alimentos_edit: "alimentos_view", alimentos_delete: "alimentos_view",
@@ -115,7 +133,12 @@ function abrirFormulario(funcionario, container, contexto) {
     database_restore: "database_backup",
     database_delete: "database_backup"
   };
+  const editarPerfilGestorAtual = funcionario.id === contexto.usuario.uid && contexto.perfil.role === "chefe";
   const aplicarDependencias = (origem) => {
+    if (editarPerfilGestorAtual && origem?.dataset.capability?.startsWith("database_")) {
+      origem.checked = true;
+      mostrarToast("A Gestora atual mantém acesso às funções administrativas.", "erro");
+    }
     if (origem && dependencias[origem.dataset.capability] && origem.checked) {
       form.querySelector(`[data-capability="${dependencias[origem.dataset.capability]}"]`).checked = true;
     }
@@ -128,14 +151,34 @@ function abrirFormulario(funcionario, container, contexto) {
         continue;
       }
       if (!permissaoBase.checked) permissaoAcao.checked = false;
-      permissaoAcao.disabled = cargoInput.value === "Gestor" || !permissaoBase.checked;
+      permissaoAcao.disabled = !permissaoBase.checked;
     }
   };
   checkboxes.forEach((caixa) => caixa.addEventListener("change", () => aplicarDependencias(caixa)));
-  const aplicarCargo = (cargo) => {
+  const permissaoMarcarTodas = form.querySelector("#permissoes-marcar-todas");
+  const permissaoLimparTodas = form.querySelector("#permissoes-limpar-todas");
+  const administrarSelecaoTodas = (marcar) => {
+    if (cargoInput.value === "Gestor") {
+      mostrarToast("O cargo Gestor já concede acesso total; altere o cargo para configurar permissões individuais.", "erro");
+      return;
+    }
     checkboxes.forEach((caixa) => {
-      caixa.disabled = cargo === "Gestor";
-      if (cargo === "Gestor") caixa.checked = true;
+      if (editarPerfilGestorAtual && caixa.dataset.capability.startsWith("database_")) {
+        caixa.checked = true;
+        return;
+      }
+      caixa.checked = marcar;
+    });
+    aplicarDependencias();
+  };
+  permissaoMarcarTodas.addEventListener("click", () => administrarSelecaoTodas(true));
+  permissaoLimparTodas.addEventListener("click", () => administrarSelecaoTodas(false));
+  const aplicarCargo = (cargo) => {
+    const acessoTotal = cargo === "Gestor";
+    if (avisoGestor) avisoGestor.hidden = !acessoTotal;
+    checkboxes.forEach((caixa) => {
+      caixa.disabled = acessoTotal;
+      if (acessoTotal) caixa.checked = true;
     });
     aplicarDependencias();
   };
@@ -148,12 +191,21 @@ function abrirFormulario(funcionario, container, contexto) {
     const dados = dadosDoFormulario(form);
     aplicarDependencias();
     dados.cargo = cargoInput.value;
+    if (editarPerfilGestorAtual && cargoInput.value !== "Gestor") {
+      mostrarToast("Você não pode remover o próprio cargo de Gestor por esta tela.", "erro");
+      return;
+    }
     dados.role = cargoInput.value === "Gestor" ? "chefe" : "funcionario";
-    dados.permissions = Object.fromEntries(checkboxes.map((caixa) => [caixa.dataset.capability, caixa.checked]));
+    dados.permissions = cargoInput.value === "Gestor"
+      ? Object.fromEntries(CHAVES_PERMISSOES.map((chave) => [chave, true]))
+      : Object.fromEntries(checkboxes.map((caixa) => [caixa.dataset.capability, caixa.checked]));
     const botao = form.querySelector('[type="submit"]');
     definirCarregando(botao, true);
     try {
       await atualizarFuncionario(funcionario.id, dados);
+      if (cargoInput.value === "Gestor" && funcionario.status !== STATUS_USUARIO.aprovado) {
+        await definirStatusFuncionario(funcionario.id, STATUS_USUARIO.aprovado);
+      }
       fecharModal();
       mostrarToast("Cargo e permissões atualizados.");
       await renderizar(container, contexto);

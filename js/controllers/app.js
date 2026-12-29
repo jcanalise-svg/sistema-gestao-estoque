@@ -5,6 +5,7 @@ import { abrirPerfil } from "./perfil.js";
 import { mostrarToast } from "../views/toast.js";
 import { inicializarNotificacoesValidade, encerrarNotificacoesValidade } from "../models/notificacoesValidade.js";
 import { aplicarAvatarLocal } from "../utils/avatars.js";
+import { escaparHtml } from "../utils/sanitizar.js";
 import { podeAdministrarEquipe, podeAcessarRota, temPermissao } from "../utils/permissoes.js";
 import { PERFIL, ROTAS_POR_ID, STATUS_USUARIO } from "../config.js";
 import * as fluxograma from "./fluxograma.js";
@@ -47,6 +48,7 @@ observarAutenticacao(async (usuario) => {
 
 document.getElementById("logout-button").addEventListener("click", efetuarSaida);
 document.getElementById("change-password-button").addEventListener("click",()=>abrirTrocaSenha(usuarioAtual));
+document.getElementById("developer-team-button").addEventListener("click", () => { void abrirEquipeDesenvolvedora(); });
 document.getElementById("profile-button").addEventListener("click", () => {
   if (usuarioAtual && perfilAtual) void abrirPerfil(usuarioAtual, perfilAtual);
 });
@@ -57,6 +59,29 @@ document.addEventListener("click", (evento) => {
   if (botao) void navegar(botao.dataset.page);
 });
 document.addEventListener("sigu:navigate", (evento) => void navegar(evento.detail));
+
+async function abrirEquipeDesenvolvedora() {
+  if (!perfilAtual || !usuarioAtual) return;
+  const dialogo = document.createElement("dialog");
+  dialogo.className = "modal";
+  dialogo.setAttribute("aria-labelledby", "developer-team-title");
+  dialogo.innerHTML = '<div class="modal-header"><h2 id="developer-team-title">Equipe desenvolvedora</h2><button type="button" class="button button-secondary button-small" data-close-developers>Fechar</button></div><div class="modal-content" id="developer-team-content"><div class="page-loading">Carregando equipe desenvolvedora...</div></div>';
+  document.body.append(dialogo);
+  const fechar = () => { dialogo.close(); dialogo.remove(); };
+  dialogo.querySelector("[data-close-developers]").addEventListener("click", fechar);
+  dialogo.addEventListener("click", (evento) => { if (evento.target === dialogo) fechar(); });
+  dialogo.showModal();
+  try {
+    const { listarEquipeDesenvolvedora } = await import("../models/equipeDesenvolvedora.js");
+    const integrantes = await listarEquipeDesenvolvedora();
+    const conteudo = dialogo.querySelector("#developer-team-content");
+    conteudo.innerHTML = integrantes.length
+      ? `<ul class="developer-team-list">${integrantes.map((integrante) => `<li><strong>${escaparHtml(integrante.nome || "Nome não informado")} <span class="developer-team-role">(${escaparHtml(integrante.funcao || "Função não informada")})</span></strong></li>`).join("")}</ul>`
+      : '<div class="empty-state"><span>♙</span><p>Nenhum integrante da equipe desenvolvedora foi cadastrado.</p></div>';
+  } catch (erro) {
+    dialogo.querySelector("#developer-team-content").innerHTML = `<div class="error-state"><h3>Não foi possível carregar a equipe</h3><p>${escaparHtml(erro.message)}</p></div>`;
+  }
+}
 
 async function tratarUsuario(usuario) {
   encerrarNotificacoesValidade();
@@ -96,9 +121,12 @@ async function tratarUsuario(usuario) {
 
 function preencherDadosUsuario() {
   const nome = perfilAtual.nome || usuarioAtual.email || "Usuário";
-  document.getElementById("user-name").textContent = nome;
-  document.getElementById("topbar-user-name").textContent = nome;
-  document.getElementById("user-role").textContent = perfilAtual.role === PERFIL.chefe ? "Gestor" : (perfilAtual.cargo || "Administrador");
+  const cargo = perfilAtual.role === PERFIL.chefe ? "Gestor" : (perfilAtual.cargo || "Administrador");
+  const nomeComCargo = `${nome} (${cargo})`;
+  document.getElementById("user-name").textContent = nomeComCargo;
+  document.getElementById("topbar-user-name").textContent = nomeComCargo;
+  document.getElementById("developer-team-button").hidden = perfilAtual.status !== STATUS_USUARIO.aprovado;
+  document.getElementById("user-role").textContent = cargo;
   aplicarAvatarLocal(usuarioAtual.uid);
 }
 
@@ -110,18 +138,19 @@ function configurarNavegacao() {
   document.querySelectorAll('[data-page="fluxograma"]').forEach((item) => {
     item.classList.toggle("hidden", !fluxograma.temAcessoFluxograma(perfilAtual));
   });
-  const moduloEstoque = ["alimentos_view", "estoque_view", "recebimentos_view", "movimentacoes_view", "relatorios_view"].some((chave) => temPermissao(perfilAtual, chave));
+  const moduloEstoque = ["alimentos_view", "estoque_view", "recebimentos_view", "movimentacoes_view", "relatorios_view", "catalogos_view"].some((chave) => temPermissao(perfilAtual, chave));
   const moduloFichas = temPermissao(perfilAtual, "ftp_view") || temPermissao(perfilAtual, "ftp_referencias_view");
   const moduloGestao = podeAdministrarEquipe(perfilAtual);
-  const moduloAdministracao = ["database_backup", "database_restore", "database_delete"].some((chave) => temPermissao(perfilAtual, chave));
+  const moduloAdministracao = perfilAtual.role === PERFIL.chefe || ["database_backup", "database_restore", "database_delete"].some((chave) => temPermissao(perfilAtual, chave));
+  const moduloEstado = { moduloEstoque, moduloFichas, moduloGestao, moduloAdministracao };
   document.querySelectorAll("[data-module-label]").forEach((item) => {
     const modulo = item.dataset.moduleLabel;
-    const permitido = moduloAutorizado(modulo, { moduloEstoque, moduloFichas, moduloGestao });
+    const permitido = moduloAutorizado(modulo, moduloEstado);
     item.classList.toggle("hidden", !permitido || modulo !== moduloDaPagina(paginaAtual));
   });
   document.querySelectorAll("[data-module]").forEach((item) => {
     const modulo = item.dataset.module;
-    const permitidoNoModulo = moduloAutorizado(modulo, { moduloEstoque, moduloFichas, moduloGestao });
+    const permitidoNoModulo = moduloAutorizado(modulo, moduloEstado);
     const permitidoNaTela = !item.dataset.permission || temPermissao(perfilAtual, item.dataset.permission);
     const permitido = permitidoNoModulo && permitidoNaTela;
     item.classList.toggle("hidden", !permitido || modulo !== moduloDaPagina(paginaAtual));
@@ -130,7 +159,11 @@ function configurarNavegacao() {
     const permitido = item.dataset.globalPage === "fluxograma" ? fluxograma.temAcessoFluxograma(perfilAtual)
       : item.dataset.globalPage === "gestao" ? moduloGestao
         : item.dataset.globalPage === "administracao" ? moduloAdministracao : false;
-    item.classList.toggle("hidden", !permitido);
+    const pertenceAoModuloAtual = !item.closest(".side-nav")
+      || (item.dataset.globalPage === "gestao" && (moduloDaPagina(paginaAtual) !== "gestao" || moduloGestao))
+      || (item.dataset.globalPage === "fluxograma" && moduloDaPagina(paginaAtual) === "sistema")
+      || (item.dataset.globalPage === "administracao" && moduloDaPagina(paginaAtual) === "administracao");
+    item.classList.toggle("hidden", !permitido || !pertenceAoModuloAtual);
   });
   elementos.app.classList.toggle("module-landing", paginaAtual === "painel-modulos");
 }
@@ -141,6 +174,7 @@ function moduloAutorizado(modulo, estado) {
   if (modulo === "cardapios") return temPermissao(perfilAtual, "cardapios_view");
   if (modulo === "categorias" || modulo === "taco") return temPermissao(perfilAtual, "catalogos_view");
   if (modulo === "gestao") return estado.moduloGestao;
+  if (modulo === "administracao") return estado.moduloAdministracao;
   if (modulo === "sistema") return fluxograma.temAcessoFluxograma(perfilAtual);
   return false;
 }

@@ -80,12 +80,17 @@ input:disabled { background:#f2f5f3; color:#89958d; }
 .modal { width:min(560px,calc(100% - 24px)); max-height:min(90vh,850px); border:1px solid #e4ebe6; border-radius:18px; padding:0; box-shadow:0 24px 90px rgba(10,30,18,.25); }
 .modal.modal-large { display:flex; flex-direction:column; width:min(1180px,calc(100% - 32px)); height:min(94vh,1000px); max-height:calc(100dvh - 24px); overflow:hidden; }
 .modal::backdrop { background:rgba(12,27,19,.52); backdrop-filter:blur(3px); }
+.developer-team-list { display:grid; gap:14px; margin:0; padding:0; list-style:none; }
+.developer-team-list li { display:flex; align-items:baseline; gap:8px; padding:12px 14px; border:1px solid var(--line); border-radius:11px; background:var(--surface); }
+.developer-team-list strong { display:flex; flex-wrap:wrap; align-items:baseline; gap:6px; }
+.developer-team-role { color:var(--muted); font-weight:600; }
 .modal-header { display:flex; align-items:center; justify-content:space-between; gap:14px; padding:18px 22px; border-bottom:1px solid var(--line); }
 .modal-header h2 { margin:0; }
 .modal-content { padding:20px 22px 22px; overflow-y:auto; max-height:calc(90vh - 70px); }
 .modal-large .modal-header { flex:none; }
 .modal-large .modal-content { flex:1; min-height:0; max-height:none; overscroll-behavior:contain; }
 .modal-actions { display:flex; justify-content:flex-end; gap:9px; margin-top:12px; }
+.permission-bulk-actions { display:flex; flex-wrap:wrap; gap:8px; }
 .permission-list { display:grid; grid-template-columns:1fr 1fr; gap:11px; }
 .permission-groups { display:grid; gap:12px; max-height:48vh; overflow:auto; padding-right:4px; }
 .permission-group { min-width:0; margin:0; padding:12px; border:1px solid var(--line); border-radius:11px; }

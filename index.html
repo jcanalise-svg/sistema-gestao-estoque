@@ -21,6 +21,10 @@
   <meta name="description" content="SIGUAN· Sistema de Gestão da UAN.">
   <title>SIGUAN· Sistema de Gestão da UAN</title>
   <link rel="manifest" href="/manifest.webmanifest">
+  <script type="module">
+    import { carregarLogoSistema } from "/js/models/marcaSistema.js";
+    void carregarLogoSistema();
+  </script>
   <link rel="icon" href="/icons/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="/icons/icon-192.png">
   <link rel="stylesheet" href="/css/base.css">
@@ -35,7 +39,7 @@
     <div class="login-layout">
       <aside class="login-aside" aria-label="Sobre o sistema">
         <span class="login-kicker">GESTÃO UAN · CETEP BACIA DO JACUÍPE</span>
-        <img class="login-logo" src="/images/cetep-logo.jpeg" alt="CETEP Bacia do Jacuípe — Professor Luiz Carlos Araújo">
+        <img class="login-logo" data-system-logo src="/images/cetep-logo.jpeg" alt="Logomarca do sistema">
         <h1>UAN organizado, rotina mais tranquila.</h1>
         <p>Acompanhe alimentos, lotes e movimentações em um só lugar.</p>
         <ul class="login-features">
@@ -47,7 +51,7 @@
       </aside>
       <div class="login-card">
       <div class="brand brand-login">
-        <img class="brand-logo" src="/images/cetep-logo.jpeg" alt="">
+        <img class="brand-logo" data-system-logo src="/images/cetep-logo.jpeg" alt="">
         <div><strong>SIGUAN· Sistema de Gestão da UAN</strong><small>Controle seguro por lote e validade</small></div>
       </div>
       <p id="login-hint" class="muted login-hint">Entre com seu e-mail ou Google. As telas disponíveis dependem do seu cadastro e das permissões liberadas.</p>
@@ -104,7 +108,7 @@
   <div id="app-shell" class="app-shell module-landing hidden">
     <aside class="sidebar" aria-label="Menu principal">
       <div class="brand sidebar-brand">
-        <img class="brand-logo" src="/images/cetep-logo.jpeg" alt="">
+        <img class="brand-logo" data-system-logo src="/images/cetep-logo.jpeg" alt="">
         <div><strong>SIGUAN· Sistema de Gestão da UAN</strong><small>Gestão de alimentos</small></div>
       </div>
       <nav class="side-nav">
@@ -116,9 +120,8 @@
         <button type="button" class="nav-link" data-page="estoque-por-lote" data-module="estoque" data-permission="estoque_view"><span>▤</span> Estoque por lote</button>
         <button type="button" class="nav-link" data-page="conferencia-recebimento" data-module="estoque" data-permission="recebimentos_view"><span>▣</span> Conferência de recebimento</button>
         <button type="button" class="nav-link" data-page="movimentacoes" data-module="estoque" data-permission="movimentacoes_view"><span>↕</span> Movimentações</button>
+        <button type="button" class="nav-link" data-page="cadastros" data-module="estoque" data-permission="catalogos_view"><span>▣</span> Categorias e unidades</button>
         <button type="button" class="nav-link" data-page="relatorios" data-module="estoque" data-permission="relatorios_view"><span>▥</span> Relatórios de estoque</button>
-        <div class="nav-section-label nav-section-spaced" data-module-label="categorias">Categorias e unidades</div>
-        <button type="button" class="nav-link" data-page="cadastros" data-module="categorias" data-permission="catalogos_view"><span>▣</span> Categorias e unidades</button>
         <div class="nav-section-label nav-section-spaced" data-module-label="taco">Tabela TACO</div>
         <button type="button" class="nav-link" data-page="tabela-taco" data-module="taco" data-permission="catalogos_view"><span>▤</span> Tabela TACO</button>
         <div class="nav-section-label nav-section-spaced" data-module-label="ftp">Fichas Técnicas</div>
@@ -126,9 +129,10 @@
         <button type="button" class="nav-link" data-page="referencias-ftp" data-module="ftp" data-permission="ftp_referencias_view"><span>◉</span> Referências FC e FCy</button>
         <div class="nav-section-label nav-section-spaced" data-module-label="cardapios">Planejamento de Cardápios</div>
         <button type="button" class="nav-link" data-page="planejamento-cardapios" data-module="cardapios" data-permission="cardapios_view"><span>▦</span> Cardápios</button>
-        <div class="nav-section-label nav-section-spaced" data-module-label="gestao">Administração de acesso</div>
+        <div class="nav-section-label nav-section-spaced" data-module-label="gestao">Permissões</div>
         <button type="button" class="nav-link" data-page="funcionarios" data-module="gestao" data-manager-only><span>♙</span> Funcionários e permissões</button>
-        <button type="button" class="nav-link" data-page="desenvolvedores" data-module="gestao" data-manager-only><span>♙</span> Equipe de desenvolvedores</button>
+        <div class="nav-section-label nav-section-spaced" data-module-label="administracao">Administração</div>
+        <button type="button" class="nav-link" data-page="administracao" data-module="administracao" data-global-page="administracao"><span>⚙</span> Administração</button>
       </nav>
       <div class="sidebar-footer">
         <div class="user-mini"><span class="avatar" id="user-avatar" data-avatar-display>U</span><div><strong id="user-name">Usuário</strong><small id="user-role">Funcionário</small></div></div>
@@ -138,7 +142,7 @@
     <div class="main-column">
       <header class="topbar">
         <div><p class="eyebrow">UNIDADE DE ALIMENTAÇÃO E NUTRIÇÃO</p><h1 id="page-heading">Visão geral</h1></div>
-        <div class="topbar-user"><span id="topbar-user-name">Usuário</span><button id="notifications-button" type="button" class="button button-secondary button-small notifications-button" aria-label="Ativar alertas de validade" aria-pressed="false" hidden><span aria-hidden="true">🔔</span><span class="notification-label">Ativar avisos</span></button><span class="avatar avatar-small" id="topbar-avatar" data-avatar-display>U</span><button type="button" class="button button-secondary button-small hidden" data-page="fluxograma" data-global-page="fluxograma">Fluxograma</button><button type="button" class="button button-secondary button-small hidden" data-page="funcionarios" data-global-page="gestao">Equipe</button><button type="button" class="button button-secondary button-small hidden" data-page="administracao" data-global-page="administracao">Administração</button><button id="profile-button" type="button" class="button button-secondary button-small">Perfil</button><button id="change-password-button" type="button" aria-label="Alterar senha" class="button button-secondary button-small account-security-button">Senha</button><button id="logout-button" type="button" class="button button-secondary button-small">↪ Sair</button></div>
+        <div class="topbar-user"><span id="topbar-user-name">Usuário</span><button id="notifications-button" type="button" class="button button-secondary button-small notifications-button" aria-label="Ativar alertas de validade" aria-pressed="false" hidden><span aria-hidden="true">🔔</span><span class="notification-label">Ativar avisos</span></button><span class="avatar avatar-small" id="topbar-avatar" data-avatar-display>U</span><button type="button" class="button button-secondary button-small hidden" data-page="administracao" data-global-page="administracao">Administração</button><button id="profile-button" type="button" class="button button-secondary button-small">Perfil</button><button id="change-password-button" type="button" aria-label="Alterar senha" class="button button-secondary button-small account-security-button">Senha</button><button type="button" class="button button-secondary button-small" id="developer-team-button" hidden>Equipe desenvolvedora</button><button type="button" class="button button-secondary button-small hidden" data-page="fluxograma" data-global-page="fluxograma">Meu Acesso</button><button id="logout-button" type="button" class="button button-secondary button-small">↪ Sair</button></div>
       </header>
       <main id="page-container" class="page-container" tabindex="-1">
         <div class="page-loading">Carregando...</div>

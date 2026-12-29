@@ -831,7 +831,8 @@ service cloud.firestore {
       allow get, list: if temPermissao('database_backup');
       allow create, update: if temPermissao('database_restore');
       allow delete: if temPermissao('database_delete');
-      allow read: if temPermissao('alimentos_view') || temPermissao('estoque_view')
+      allow read: if temPermissao('dashboard_view')
+        || temPermissao('alimentos_view') || temPermissao('estoque_view')
         || temPermissao('movimentacoes_view') || temPermissao('relatorios_view')
         || temPermissao('ftp_view')
         || temPermissao('ftp_referencias_manage')
@@ -860,7 +861,8 @@ service cloud.firestore {
       allow get, list: if temPermissao('database_backup');
       allow create, update: if temPermissao('database_restore');
       allow delete: if temPermissao('database_delete');
-      allow read: if temPermissao('alimentos_view') || temPermissao('estoque_view')
+      allow read: if temPermissao('dashboard_view')
+        || temPermissao('alimentos_view') || temPermissao('estoque_view')
         || temPermissao('movimentacoes_view') || temPermissao('relatorios_view')
         || temPermissao('ftp_view')
         || temPermissao('dashboard_view') || temPermissao('recebimentos_view');
@@ -1245,6 +1247,7 @@ service cloud.firestore {
     }
 
     match /desenvolvedores/{id} {
+      allow get, list: if aprovado();
       allow get, list: if temPermissao('database_backup');
       allow create, update: if temPermissao('database_restore');
       allow delete: if temPermissao('database_delete');
@@ -1347,6 +1350,24 @@ service cloud.firestore {
         && isValidTacoAssociation(request.resource.data, id)
         && request.resource.data.updatedBy == request.auth.uid;
       allow delete: if temPermissao('catalogos_edit');
+    }
+
+    // Preferências visuais globais, acessíveis a usuários aprovados e editáveis somente por Gestor.
+    match /configuracoesSistema/{id} {
+      allow get: if aprovado();
+      allow list: if false;
+      allow create, update: if chefe()
+        && id == 'branding-config'
+        && request.resource.data.keys().hasOnly(['fontSize', 'primary', 'background', 'atualizadoEm'])
+        && request.resource.data.fontSize is int
+        && request.resource.data.fontSize >= 14
+        && request.resource.data.fontSize <= 20
+        && request.resource.data.primary is string
+        && request.resource.data.primary.matches('^#[0-9a-fA-F]{6}$')
+        && request.resource.data.background is string
+        && request.resource.data.background.matches('^#[0-9a-fA-F]{6}$')
+        && request.resource.data.atualizadoEm is string;
+      allow delete: if chefe() && id == 'branding-config';
     }
 
     // Negação padrão: nenhuma outra coleção ou subcoleção é acessível pelo cliente.

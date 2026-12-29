@@ -36,7 +36,7 @@ export const ROTAS_SISTEMA = Object.freeze([
   ] } },
   { id: "funcionarios", titulo: "Funcionários", controlador: "funcionarios.js", grupoNavegacao: "gestao", acessoGestor: true, fluxo: { acoes: [["Aprovar, bloquear e configurar acessos de funcionários", [], true]] } },
   { id: "desenvolvedores", titulo: "Equipe de desenvolvedores", controlador: "desenvolvedores.js", grupoNavegacao: "gestao", acessoGestor: true, fluxo: { acoes: [["Gerenciar equipe de desenvolvedores", [], true]] } },
-  { id: "cadastros", titulo: "Categorias e unidades", controlador: "catalogos.js", grupoNavegacao: "categorias", acesso: ["catalogos_view"], fluxo: { acoes: [
+  { id: "cadastros", titulo: "Categorias e unidades", controlador: "catalogos.js", grupoNavegacao: "estoque", acesso: ["catalogos_view"], fluxo: { acoes: [
     ["Cadastrar categoria ou unidade", ["catalogos_create"]],
     ["Alterar categoria ou unidade", ["catalogos_edit"]],
     ["Excluir categoria ou unidade sem uso", ["catalogos_delete"]]
@@ -67,22 +67,24 @@ export const ROTAS_SISTEMA = Object.freeze([
     ["Consultar tabelas de FC e FCy", ["ftp_referencias_view"]],
     ["Adicionar, editar, importar e inativar referências", ["ftp_referencias_manage"]]
   ] } },
-  { id: "administracao", titulo: "Administração geral", controlador: "administracao.js", grupoNavegacao: "gestao", acessoAlguma: ["database_backup", "database_restore", "database_delete"], fluxo: { acoes: [
-    ["Selecionar tabelas/coleções e baixar backup JSON", ["database_backup"]],
-    ["Carregar backup e conferir projeto e tabelas", ["database_backup", "database_restore"]],
-    ["Restaurar tabelas selecionadas a partir do backup", ["database_backup", "database_restore"]],
-    ["Selecionar tabelas/coleções para exclusão", ["database_backup", "database_delete"]],
-    ["Excluir dados selecionados após backup e confirmação", ["database_backup", "database_delete"]]
+  { id: "administracao", titulo: "Administração", controlador: "administracao.js", grupoNavegacao: "administracao", acessoAdminOuBanco: true, fluxo: { acoes: [
+    ["Banco de dados: baixar backup de coleções", ["database_backup"]],
+    ["Banco de dados: restaurar coleções de backup", ["database_backup", "database_restore"]],
+    ["Banco de dados: excluir coleções após backup e confirmação", ["database_backup", "database_delete"]],
+    ["Gerenciar funcionários e permissões", [], true],
+    ["Gerenciar equipe de desenvolvedores", [], true],
+    ["Layout do Sistema: alterar marca, tipografia e cores", [], true],
+    ["Meu Acesso: consultar telas e ações liberadas", [], true]
   ] } },
-  { id: "fluxograma", titulo: "Fluxograma do sistema", controlador: "fluxograma.js", grupoNavegacao: "sistema", acessoFluxograma: true }
+  { id: "fluxograma", titulo: "Meu Acesso", controlador: "fluxograma.js", grupoNavegacao: "administracao", acessoFluxograma: true }
 ]);
 
 export const ROTAS_POR_ID = Object.freeze(Object.fromEntries(ROTAS_SISTEMA.map((rota) => [rota.id, rota])));
 
 export const CARTOES_MODULOS = Object.freeze([
+  { id: "visao-geral", nome: "Visão geral", descricao: "Acompanhe o resumo do sistema e os principais indicadores disponíveis para seu perfil.", icone: "⌂", cor: "stock", acesso: ["dashboard_view"], rota: "visao-geral" },
   { id: "estoque", nome: "Controle de Estoque", descricao: "Alimentos, lotes, recebimentos, movimentações e relatórios conforme seu acesso.", icone: "▤", cor: "stock", acessoAlguma: ["alimentos_view", "estoque_view", "recebimentos_view", "movimentacoes_view", "relatorios_view"], rotas: ["estoque-por-lote", "conferencia-recebimento", "alimentos", "movimentacoes", "relatorios"] },
   { id: "ftp", nome: "Fichas Técnicas de Preparação", descricao: "Padronize preparações, consulte custos e organize a produção.", icone: "▧", cor: "ftp", acesso: ["ftp_view"], rota: "fichas-tecnicas" },
   { id: "cardapios", nome: "Planejamento de Cardápios", descricao: "Organize refeições usando fichas autorizadas, sem gerar baixas de estoque.", icone: "▦", cor: "menus", acesso: ["cardapios_view"], rota: "planejamento-cardapios" },
-  { id: "categorias", nome: "Categorias e unidades", descricao: "Consulte e mantenha as categorias e unidades autorizadas para os cadastros de alimentos.", icone: "▣", cor: "catalogs", acesso: ["catalogos_view"], rota: "cadastros" },
   { id: "taco", nome: "Tabela TACO", descricao: "Consulte a composição nutricional dos alimentos e associe referências aos cadastros do SIGUAN.", icone: "▤", cor: "catalogs", acesso: ["catalogos_view"], rota: "tabela-taco" }
 ]);

@@ -30,13 +30,24 @@ export async function enviarEmailRedefinicao(email) {
   } catch (erro) { throw new Error(mensagemAuth(erro)); }
 }
 
-export async function alterarSenha(usuario, senhaAtual, senhaNova) {
+export async function enviarRedefinicaoSenhaGestor(perfilGestor, email) {
+  try {
+    if (perfilGestor?.role !== PERFIL.chefe || perfilGestor?.status !== STATUS_USUARIO.aprovado) {
+      throw new Error("Somente um Gestor aprovado pode solicitar redefinição de senha para outros usuários.");
+    }
+    if (!email?.trim()) throw new Error("O usuário não tem um e-mail válido cadastrado.");
+    await sendPasswordResetEmail(auth, email.trim());
+  } catch (erro) {
+    if (erro instanceof Error && !erro.code) throw erro;
+    throw new Error(mensagemAuth(erro));
+  }
+}
+
+export async function alterarSenha(usuario, senhaNova) {
   try {
     const provedores=usuario?.providerData?.map((item)=>item.providerId)||[];
     const credencial=EmailAuthProvider.credential(usuario.email,senhaNova);
     if(provedores.includes("password")) {
-      if(!senhaAtual) throw new Error("Informe sua senha atual.");
-      await reauthenticateWithCredential(usuario,EmailAuthProvider.credential(usuario.email,senhaAtual));
       await updatePassword(usuario,senhaNova);
       return;
     }
@@ -47,7 +58,8 @@ export async function alterarSenha(usuario, senhaAtual, senhaNova) {
     }
     throw new Error("Este tipo de conta não permite trocar a senha por esta tela.");
   } catch(erro) {
-    if(["auth/wrong-password","auth/invalid-credential","auth/invalid-login-credentials"].includes(erro?.code)) throw new Error("A senha atual não confere.");
+    if(erro?.code === "auth/requires-recent-login") throw new Error("Por segurança, saia e entre novamente na conta antes de alterar a senha.");
+    if(["auth/wrong-password","auth/invalid-credential","auth/invalid-login-credentials"].includes(erro?.code)) throw new Error("Não foi possível confirmar a conta para alterar a senha.");
     if(erro?.code==="auth/credential-already-in-use") throw new Error("Este e-mail já está vinculado a outra conta com senha.");
     throw new Error(mensagemAuth(erro));
   }

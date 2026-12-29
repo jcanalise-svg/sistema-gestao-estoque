@@ -3,6 +3,7 @@ import { temPermissao } from "../utils/permissoes.js";
 import { escaparHtml } from "../utils/sanitizar.js";
 import { abrirModal, fecharModal } from "../views/modal.js";
 import { mostrarToast } from "../views/toast.js";
+import { aplicarLayoutSistema, aplicarLogoPadraoSistema, enviarLogoSistema, obterLayoutSistema, obterUrlLogoSistema, removerLogoSistema, restaurarLayoutPadraoSistema, salvarLayoutSistema } from "../models/marcaSistema.js";
 
 const FRASE_CONFIRMACAO = "APAGAR SELECIONADAS";
 const FRASE_RESTAURACAO = "RESTAURAR SELECIONADAS";
@@ -11,15 +12,18 @@ export async function renderizar(container, contexto) {
   const podeBackup = temPermissao(contexto.perfil, "database_backup");
   const podeRestaurar = podeBackup && temPermissao(contexto.perfil, "database_restore");
   const podeExcluir = podeBackup && temPermissao(contexto.perfil, "database_delete");
-  if (!podeBackup) {
-    container.innerHTML = '<div class="error-state"><h3>Acesso restrito</h3><p>Seu perfil não tem permissão para fazer backup do banco de dados.</p></div>';
+  const ehGestor = contexto.perfil.role === "chefe";
+  if (!ehGestor && !podeBackup) {
+    container.innerHTML = '<div class="error-state"><h3>Acesso restrito</h3><p>Seu perfil não tem permissão para abrir a Administração.</p></div>';
     return;
   }
 
   let colecoesDoBackupAtual = new Set();
   let backupConfirmadoParaExclusao = false;
   let backupParaRestaurar = null;
-  container.innerHTML = `<section class="page-toolbar"><div><h2>Administração geral</h2><p>${podeExcluir ? "Faça backup, restaure ou exclua as coleções autorizadas do SIGUAN." : podeRestaurar ? "Faça backup ou restaure as coleções autorizadas do SIGUAN." : "Faça backup das coleções autorizadas do SIGUAN."}</p></div></section>
+  const conteudoEquipe = ehGestor ? '<section class="admin-tab-panel is-active" data-admin-panel="equipe"><div id="admin-equipe-content"><div class="page-loading">Carregando permissões...</div></div></section><section class="admin-tab-panel" data-admin-panel="desenvolvedores"><div id="admin-desenvolvedores-content"><div class="page-loading">Abra esta aba para carregar a equipe de desenvolvedores.</div></div></section>' : "";
+  const conteudoBanco = podeBackup ? `<section class="admin-tab-panel${ehGestor ? "" : " is-active"}" data-admin-panel="database">
+    <p>Faça backup, restaure ou exclua as coleções autorizadas do SIGUAN.</p>
     <section class="admin-action-grid">
       <article class="panel admin-action-card"><span class="admin-action-icon" aria-hidden="true">⇩</span><h3>Backup do banco</h3><p>Baixa um arquivo JSON com as coleções selecionadas.</p><button type="button" class="button button-primary" id="admin-backup" disabled>Baixar backup selecionado</button><p class="admin-action-status" id="admin-backup-status" aria-live="polite">Selecione as coleções que quer guardar.</p></article>
       ${podeRestaurar ? '<article class="panel admin-action-card"><span class="admin-action-icon" aria-hidden="true">↻</span><h3>Restaurar backup</h3><p>Carregue um arquivo JSON do SIGUAN e escolha as coleções que serão restauradas.</p><button type="button" class="button button-secondary" id="admin-restore-choose">Selecionar arquivo de backup</button><input id="admin-restore-file" type="file" accept=".json,application/json" hidden><p class="admin-action-status" id="admin-restore-status" aria-live="polite">O arquivo precisa ser do mesmo projeto Firebase.</p></article>' : ""}
@@ -28,16 +32,66 @@ export async function renderizar(container, contexto) {
     <section class="panel admin-collections hidden" id="admin-restore-selection"></section>
     ${montarSeletorColecoes("backup", "Escolha as coleções para o backup", "Marque as tabelas que deseja incluir no arquivo. Também pode selecionar todas.")}
     ${podeExcluir ? montarSeletorColecoes("exclusao", "Escolha as coleções para excluir", "Marque uma ou mais coleções; para apagar todos os dados do SIGUAN, selecione todas.") : ""}
-    ${podeExcluir ? '<p class="warning-note admin-data-warning"><strong>Não exclua a conta protegida:</strong> se selecionar <code>usuarios</code>, a operação será bloqueada enquanto existir o cadastro de <strong>nutrifyalimentos@gmail.com</strong>. Essa conta não deve ser excluída pela Administração geral. As demais exclusões continuam irreversíveis; faça backup antes.</p><p class="info-note admin-backup-scope">Para habilitar a exclusão, faça nesta sessão um backup que inclua todas as coleções selecionadas para apagar.</p>' : ""}`;
+    ${podeExcluir ? '<p class="warning-note admin-data-warning"><strong>Não exclua a conta protegida:</strong> se selecionar <code>usuarios</code>, a operação será bloqueada enquanto existir o cadastro de <strong>nutrifyalimentos@gmail.com</strong>. Essa conta não deve ser excluída pela Administração geral. As demais exclusões continuam irreversíveis; faça backup antes.</p><p class="info-note admin-backup-scope">Para habilitar a exclusão, faça nesta sessão um backup que inclua todas as coleções selecionadas para apagar.</p>' : ""}</section>` : "";
+  const conteudoLayout = ehGestor ? `<section class="admin-tab-panel" data-admin-panel="layout">
+    <article class="panel admin-action-card" data-admin-layout-card><span class="admin-action-icon" aria-hidden="true">▣</span><h3>Logomarca do sistema</h3><p>A imagem escolhida será compartilhada com todos os usuários deste ambiente.</p><label for="admin-logo-file">Selecionar imagem (PNG, JPEG, WebP ou SVG; até 5 MB)</label><input id="admin-logo-file" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml"><div class="admin-layout-preview"><img data-admin-logo-preview data-system-logo src="/images/cetep-logo.jpeg" alt="Prévia da logomarca atual"></div><div class="modal-actions"><button type="button" class="button button-primary" id="admin-logo-upload">Enviar logomarca</button><button type="button" class="button button-secondary" id="admin-logo-remove">Remover e usar padrão</button></div><p class="admin-action-status" id="admin-logo-status" aria-live="polite">Carregando a logomarca compartilhada…</p></article>
+    <article class="panel admin-action-card"><span class="admin-action-icon" aria-hidden="true">Aa</span><h3>Tipografia</h3><p>Ajuste o tamanho base da fonte para todos os usuários.</p><label for="admin-font-size">Tamanho da fonte: <output id="admin-font-size-value">16</output> px</label><input id="admin-font-size" type="range" min="14" max="20" step="1" value="16"><button type="button" class="button button-primary" id="admin-save-font-size">Salvar tamanho da fonte</button></article>
+    <article class="panel admin-action-card"><span class="admin-action-icon" aria-hidden="true">◉</span><h3>Cores do sistema</h3><p>Defina as cores de destaque e de fundo usadas por todos.</p><label for="admin-system-primary">Cor principal</label><input id="admin-system-primary" type="color" value="#176b4b"><label for="admin-system-background">Cor de fundo</label><input id="admin-system-background" type="color" value="#f4f7f5"><button type="button" class="button button-primary" id="admin-save-colors">Salvar cores</button><button type="button" class="button button-secondary" id="admin-reset-layout">Retornar padrão de configuração</button><p class="admin-action-status" id="admin-layout-status" aria-live="polite">Configurações compartilhadas de teste local.</p></article>
+  </section>` : "";
+  container.innerHTML = `<section class="page-toolbar"><div><h2>Administração</h2><p>Gerencie o banco de dados e a aparência compartilhada do SIGUAN.</p></div></section>
+    <nav class="admin-tabs" aria-label="Seções da Administração">${ehGestor ? '<button type="button" class="button button-secondary admin-tab is-active" data-admin-tab="equipe">Permissões</button><button type="button" class="button button-secondary admin-tab" data-admin-tab="desenvolvedores">Equipe de desenvolvedores</button>' : ""}${podeBackup ? `<button type="button" class="button button-secondary admin-tab${ehGestor ? "" : " is-active"}" data-admin-tab="database">Banco de dados</button>` : ""}${ehGestor ? '<button type="button" class="button button-secondary admin-tab" data-admin-tab="layout">Layout do Sistema</button>' : ""}</nav>
+    ${conteudoEquipe}${conteudoBanco}${conteudoLayout}`;
 
   const botaoBackup = container.querySelector("#admin-backup");
   const botaoExcluir = container.querySelector("#admin-delete");
   const statusBackup = container.querySelector("#admin-backup-status");
+  const statusLayout = container.querySelector("#admin-layout-status");
   const botaoSelecionarBackup = container.querySelector("#admin-restore-choose");
   const arquivoBackup = container.querySelector("#admin-restore-file");
   const statusRestauracao = container.querySelector("#admin-restore-status");
   const painelRestauracao = container.querySelector("#admin-restore-selection");
   const statusExclusao = container.querySelector("#admin-delete-status");
+  if (ehGestor) {
+    inicializarGerenciadorLogo(container, contexto.perfil);
+    inicializarControlesLayout(container, contexto.perfil, statusLayout);
+  }
+  inicializarAbasAdministracao(container);
+  const painelEquipe = container.querySelector("#admin-equipe-content");
+  const painelDesenvolvedores = container.querySelector("#admin-desenvolvedores-content");
+  let equipeCarregada = false;
+  let desenvolvedoresCarregados = false;
+  const carregarEquipe = async () => {
+    if (!ehGestor || equipeCarregada || !painelEquipe) return;
+    equipeCarregada = true;
+    try {
+      const equipe = await import("./funcionarios.js");
+      await equipe.renderizar(painelEquipe, contexto, { modoAdministracao: true });
+    } catch (erro) {
+      equipeCarregada = false;
+      painelEquipe.innerHTML = `<div class="error-state"><h3>Erro ao carregar a equipe</h3><p>${escaparHtml(erro.message)}</p><button type="button" class="button button-secondary" id="admin-retry-equipe">Tentar novamente</button></div>`;
+      painelEquipe.querySelector("#admin-retry-equipe")?.addEventListener("click", carregarEquipe);
+    }
+  };
+  const carregarDesenvolvedores = async () => {
+    if (!ehGestor || desenvolvedoresCarregados || !painelDesenvolvedores) return;
+    desenvolvedoresCarregados = true;
+    try {
+      const tela = await import("./desenvolvedores.js");
+      await tela.renderizar(painelDesenvolvedores, contexto);
+    } catch (erro) {
+      desenvolvedoresCarregados = false;
+      painelDesenvolvedores.innerHTML = `<div class="error-state"><h3>Erro ao carregar desenvolvedores</h3><p>${escaparHtml(erro.message)}</p><button type="button" class="button button-secondary" id="admin-retry-desenvolvedores">Tentar novamente</button></div>`;
+      painelDesenvolvedores.querySelector("#admin-retry-desenvolvedores")?.addEventListener("click", carregarDesenvolvedores);
+    }
+  };
+  if (ehGestor) void carregarEquipe();
+  container.querySelector('[data-admin-tab="equipe"]')?.addEventListener("click", () => { void carregarEquipe(); });
+  container.querySelector('[data-admin-tab="desenvolvedores"]')?.addEventListener("click", () => { void carregarDesenvolvedores(); });
+  const painelBanco = container.querySelector('[data-admin-panel="database"]');
+  if (painelBanco) {
+    const botoes = painelBanco.querySelectorAll("#admin-backup, #admin-restore-choose, #admin-delete");
+    botoes.forEach((botao) => botao?.addEventListener("click", () => inicializarAbasAdministracao(container, "database"), { once: true }));
+  }
   const caixaBackupTodas = container.querySelector("#admin-select-all-backup");
   const caixaExclusaoTodas = container.querySelector("#admin-select-all-exclusao");
   const caixasBackup = [...container.querySelectorAll('[name="admin-collection-backup"]')];
@@ -196,6 +250,170 @@ function montarSeletorColecoes(tipo, titulo, descricao) {
   const nomeInput = backup ? "admin-collection-backup" : "admin-collection-exclusao";
   const textoInicial = backup ? "Nenhuma coleção selecionada para backup." : "Nenhuma coleção selecionada para exclusão.";
   return `<section class="panel admin-collections"><div class="admin-collections-heading"><div><h3>${titulo}</h3><p>${descricao}</p></div><label class="checkbox-row"><input type="checkbox" id="admin-select-all-${sufixo}"><span>Selecionar todas</span></label></div><div class="admin-collection-options">${COLECOES_ADMINISTRACAO.map((nome) => `<label class="checkbox-row"><input type="checkbox" name="${nomeInput}" value="${escaparHtml(nome)}"><span>${escaparHtml(nome)}</span></label>`).join("")}</div><p id="admin-${backup ? "backup" : "delete"}-selection-status" class="admin-action-status" aria-live="polite">${textoInicial}</p></section>`;
+}
+
+function inicializarAbasAdministracao(container, inicial = null) {
+  const abas = [...container.querySelectorAll("[data-admin-tab]")];
+  const paineis = [...container.querySelectorAll("[data-admin-panel]")];
+  const primeiraAba = inicial || abas[0]?.dataset.adminTab;
+  if (primeiraAba) {
+    abas.forEach((aba) => aba.classList.toggle("is-active", aba.dataset.adminTab === primeiraAba));
+    paineis.forEach((painel) => painel.classList.toggle("is-active", painel.dataset.adminPanel === primeiraAba));
+  }
+  const ativar = (nome) => {
+    abas.forEach((aba) => {
+      const ativa = aba.dataset.adminTab === nome;
+      aba.classList.toggle("is-active", ativa);
+      aba.setAttribute("aria-pressed", String(ativa));
+    });
+    paineis.forEach((painel) => painel.classList.toggle("is-active", painel.dataset.adminPanel === nome));
+  };
+  abas.forEach((aba) => aba.addEventListener("click", () => ativar(aba.dataset.adminTab)));
+}
+
+async function inicializarControlesLayout(container, perfil, statusLayout) {
+  const faixaFonte = container.querySelector("#admin-font-size");
+  const valorFonte = container.querySelector("#admin-font-size-value");
+  const corPrimaria = container.querySelector("#admin-system-primary");
+  const corFundo = container.querySelector("#admin-system-background");
+  const botaoFonte = container.querySelector("#admin-save-font-size");
+  const botaoCores = container.querySelector("#admin-save-colors");
+  const botaoPadrao = container.querySelector("#admin-reset-layout");
+  if (!faixaFonte || perfil.role !== "chefe") return;
+  const cardLayout = container.querySelector("[data-admin-layout-card]");
+  const localPermitido = /^(localhost|127\.0\.0\.1|::1|10\.0\.2\.2)$/.test(location.hostname);
+  if (!localPermitido) {
+    cardLayout?.querySelectorAll("input, button").forEach((controle) => { controle.disabled = true; });
+    if (statusLayout) statusLayout.textContent = "Alterações compartilhadas estão disponíveis somente no ambiente local de teste. Nenhuma mudança será enviada ao Firebase online.";
+  }
+  const layout = await obterLayoutSistema();
+  if (!localPermitido) {
+    [faixaFonte, botaoFonte, corPrimaria, corFundo, botaoCores, botaoPadrao].filter(Boolean).forEach((controle) => { controle.disabled = true; });
+    if (statusLayout) statusLayout.textContent = "Alterações compartilhadas estão disponíveis somente no ambiente local de teste. Nenhuma mudança será enviada ao Firebase online.";
+    return;
+  }
+  faixaFonte.value = layout.fontSize;
+  valorFonte.value = layout.fontSize;
+  corPrimaria.value = layout.primary;
+  corFundo.value = layout.background;
+  faixaFonte.addEventListener("input", () => { valorFonte.value = faixaFonte.value; });
+  const salvar = async (valores, botao) => {
+    botao.disabled = true;
+    if (statusLayout) statusLayout.textContent = "Salvando layout compartilhado…";
+    try {
+      await salvarLayoutSistema(perfil, valores);
+      if (statusLayout) statusLayout.textContent = "Layout salvo e compartilhado no ambiente local.";
+      return valores;
+    } catch (erro) {
+      if (statusLayout) statusLayout.textContent = `Falha ao salvar: ${erro.message}`;
+      mostrarToast(`Falha ao salvar o layout: ${erro.message}`, "erro");
+      return null;
+    } finally {
+      botao.disabled = false;
+    }
+  };
+  let layoutAtual = layout;
+  botaoFonte.addEventListener("click", async () => {
+    const salvo = await salvar({ ...layoutAtual, fontSize: Number(faixaFonte.value) }, botaoFonte);
+    if (salvo) { layoutAtual = salvo; mostrarToast("Tamanho da fonte compartilhado atualizado."); }
+  });
+  botaoCores.addEventListener("click", async () => {
+    const salvo = await salvar({ ...layoutAtual, primary: corPrimaria.value, background: corFundo.value }, botaoCores);
+    if (salvo) { layoutAtual = salvo; mostrarToast("Cores compartilhadas atualizadas."); }
+  });
+  botaoPadrao?.addEventListener("click", async () => {
+    if (!window.confirm("Retornar a logo, o tamanho da fonte e as cores para a configuração padrão?")) return;
+    botaoPadrao.disabled = true;
+    if (statusLayout) statusLayout.textContent = "Restaurando a configuração padrão…";
+    try {
+      layoutAtual = await restaurarLayoutPadraoSistema(perfil);
+      faixaFonte.value = layoutAtual.fontSize;
+      valorFonte.value = layoutAtual.fontSize;
+      corPrimaria.value = layoutAtual.primary;
+      corFundo.value = layoutAtual.background;
+      aplicarLogoSistema(null);
+      aplicarLogoPadraoSistema();
+      if (statusLayout) statusLayout.textContent = "Configuração padrão restaurada e compartilhada no ambiente local.";
+      mostrarToast("Logo, fonte e cores voltaram ao padrão.");
+    } catch (erro) {
+      if (statusLayout) statusLayout.textContent = `Falha ao restaurar: ${erro.message}`;
+      mostrarToast(`Falha ao restaurar a configuração padrão: ${erro.message}`, "erro");
+    } finally {
+      botaoPadrao.disabled = false;
+    }
+  });
+}
+
+async function inicializarGerenciadorLogo(container, perfil) {
+  const status = container.querySelector("#admin-logo-status");
+  const arquivo = container.querySelector("#admin-logo-file");
+  const enviar = container.querySelector("#admin-logo-upload");
+  const remover = container.querySelector("#admin-logo-remove");
+  if (!status || perfil.role !== "chefe") return;
+  const controles = [arquivo, enviar, remover].filter(Boolean);
+  if (!/^(localhost|127\.0\.0\.1|::1|10\.0\.2\.2)$/.test(location.hostname)) {
+    controles.forEach((controle) => { controle.disabled = true; });
+    status.textContent = "Alterações compartilhadas estão disponíveis somente no ambiente local de teste. Nenhuma mudança será enviada ao Firebase online.";
+    return;
+  }
+  try {
+    const url = await obterUrlLogoSistema();
+    if (url) aplicarLogoSistema(url);
+    status.textContent = url ? "Há uma logomarca personalizada compartilhada." : "Usando a logomarca padrão.";
+  } catch {
+    status.textContent = "Não foi possível consultar a logomarca compartilhada.";
+  }
+  enviar?.addEventListener("click", async () => {
+    const selecionado = arquivo.files?.[0];
+    if (!selecionado) { status.textContent = "Selecione um arquivo de imagem antes de enviar."; return; }
+    enviar.disabled = true;
+    remover.disabled = true;
+    status.textContent = "Enviando a imagem compartilhada…";
+    try {
+      const url = await enviarLogoSistema(selecionado);
+      aplicarLogoSistema(url);
+      status.textContent = "Logomarca atualizada para os usuários deste ambiente.";
+      mostrarToast("Logomarca compartilhada atualizada.");
+    } catch (erro) {
+      status.textContent = erro.message;
+      mostrarToast(`Não foi possível enviar a logomarca: ${erro.message}`, "erro");
+    } finally {
+      enviar.disabled = false;
+      remover.disabled = false;
+      arquivo.value = "";
+    }
+  });
+  remover?.addEventListener("click", async () => {
+    if (!window.confirm("Remover a logomarca compartilhada e voltar à imagem padrão?")) return;
+    enviar.disabled = true;
+    remover.disabled = true;
+    status.textContent = "Removendo a logomarca compartilhada…";
+    try {
+      await removerLogoSistema();
+      aplicarLogoSistema(null);
+      aplicarLogoPadraoSistema();
+      status.textContent = "Logomarca removida. O sistema voltou à imagem padrão.";
+      mostrarToast("Logomarca compartilhada removida.");
+    } catch (erro) {
+      status.textContent = erro.message;
+      mostrarToast(`Não foi possível remover a logomarca: ${erro.message}`, "erro");
+    } finally {
+      enviar.disabled = false;
+      remover.disabled = false;
+    }
+  });
+}
+
+function aplicarLogoSistema(url) {
+  document.querySelectorAll("[data-system-logo]").forEach((imagem) => {
+    if (url) {
+      imagem.src = url;
+      imagem.onerror = () => { imagem.src = "/images/cetep-logo.jpeg"; };
+    } else {
+      imagem.src = "/images/cetep-logo.jpeg";
+      imagem.onerror = null;
+    }
+  });
 }
 
 function abrirConfirmacaoBackup(status, aoConfirmar) {

@@ -1,9 +1,9 @@
 /* Cache básico do shell PWA; chamadas Firebase permanecem em rede. */
-const CACHE_NAME = "gestao-estoque-uan-v69";
+const CACHE_NAME = "gestao-estoque-uan-v70";
 const ARQUIVOS_APP = [
   "/", "/index.html", "/manifest.webmanifest",
   "/css/base.css", "/css/layout.css", "/css/components.css", "/css/pages.css",
-  "/js/main.js", "/js/controllers/app.js", "/js/controllers/modulos.js", "/js/controllers/fichasTecnicas.js", "/js/controllers/planejamentoCardapios.js", "/js/controllers/referenciasFTP.js", "/js/controllers/administracao.js", "/js/models/referenciasFTP.js", "/js/models/associacoesReferenciasFTP.js", "/js/models/administracao.js", "/js/firebase.js", "/js/config.js", "/js/config/rotas.js",
+  "/js/main.js", "/js/controllers/app.js", "/js/controllers/modulos.js", "/js/controllers/fichasTecnicas.js", "/js/controllers/planejamentoCardapios.js", "/js/controllers/referenciasFTP.js", "/js/controllers/administracao.js", "/js/models/equipeDesenvolvedora.js", "/js/models/referenciasFTP.js", "/js/models/associacoesReferenciasFTP.js", "/js/models/administracao.js", "/js/firebase.js", "/js/config.js", "/js/config/rotas.js",
   "/js/models/auth.js", "/js/models/alimentos.js", "/js/models/lotes.js", "/js/models/fichasTecnicas.js", "/js/models/cardapios.js", "/js/models/notasEntrada.js", "/js/models/funcionarios.js", "/js/models/catalogos.js", "/js/models/notificacoesValidade.js", "/js/models/perfil.js",
   "/js/views/modal.js", "/js/views/toast.js", "/js/views/formularios.js",
   "/js/controllers/login.js", "/js/controllers/perfil.js", "/js/controllers/visaoGeral.js", "/js/controllers/alimentos.js", "/js/controllers/estoquePorLote.js", "/js/controllers/importarEstoque.js", "/js/controllers/conferenciaRecebimento.js", "/js/controllers/movimentacoes.js", "/js/controllers/funcionarios.js", "/js/controllers/catalogos.js", "/js/controllers/tabelaTaco.js", "/js/controllers/desenvolvedores.js", "/js/controllers/relatorios.js",
