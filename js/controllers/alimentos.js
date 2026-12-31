@@ -21,10 +21,11 @@ export async function renderizar(container, contexto) {
     const podeCriar = temPermissao(contexto.perfil, "alimentos_create");
     const podeEditar = temPermissao(contexto.perfil, "alimentos_edit");
     const podeExcluir = temPermissao(contexto.perfil, "alimentos_delete");
+    const categorias = [...new Set(alimentos.map((item) => item.categoria).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
     container.innerHTML = `
       <section class="page-toolbar"><div><h2>Cadastro de alimentos</h2><p>Gerencie os itens e seus parâmetros mínimos.</p></div><div class="toolbar-actions">${podeExcluir ? '<button class="button button-danger-ghost" id="limpar-alimentos">Limpar cadastro</button>' : ""}${podeCriar ? '<button class="button button-secondary" id="importar-catalogo">⇧ Importar catálogo de alimentos</button><button class="button button-secondary" id="baixar-modelo-catalogo">⇩ Baixar modelo</button><button class="button button-primary" id="novo-alimento">＋ Novo alimento</button>' : ""}</div></section>
-      <section class="panel"><div class="filter-row"><label class="search-field"><span>⌕</span><input id="busca-alimento" type="search" placeholder="Buscar por nome ou categoria" aria-label="Buscar alimentos"></label><span class="result-count">${alimentos.length} item(ns)</span></div>
-      <div id="tabela-alimentos">${montarTabela(alimentos, saldo, podeEditar, podeExcluir)}</div></section>`;
+      <section class="panel"><div class="filter-row"><label class="search-field"><span>⌕</span><input id="busca-alimento" type="search" placeholder="Buscar por nome ou categoria" aria-label="Buscar alimentos"></label><label class="filter-wrap"><span>Categoria</span><select id="filtro-categoria-alimento" aria-label="Filtrar por categoria"><option value="" selected>Selecione…</option><option value="__todas__">Todas</option>${categorias.map((categoria) => `<option value="${escaparHtml(categoria)}">${escaparHtml(categoria)}</option>`).join("")}</select></label><span class="result-count" id="contagem-alimentos">Selecione um filtro</span></div>
+      <div id="tabela-alimentos"><div class="empty-state"><span>⌕</span><p>Pesquise um alimento ou selecione uma categoria para exibir os resultados.</p></div></div></section>`;
     container.querySelector("#novo-alimento")?.addEventListener("click", () => abrirFormulario(null, [], contexto, container));
     container.querySelector("#importar-catalogo")?.addEventListener("click", () => abrirImportacaoCatalogo(alimentos, contexto, () => renderizar(container, contexto)));
     container.querySelector("#baixar-modelo-catalogo")?.addEventListener("click", async (evento) => {
@@ -44,12 +45,22 @@ export async function renderizar(container, contexto) {
         await renderizar(container, contexto);
       } catch (erro) { mostrarToast(erro.message, "erro"); }
     });
-    container.querySelector("#busca-alimento").addEventListener("input", (evento) => {
-      const termo = evento.target.value.toLocaleLowerCase("pt-BR");
-      const filtrados = alimentos.filter((item) => `${item.nome} ${item.categoria}`.toLocaleLowerCase("pt-BR").includes(termo));
-      container.querySelector("#tabela-alimentos").innerHTML = montarTabela(filtrados, saldo, podeEditar, podeExcluir);
+    const atualizarLista = () => {
+      const termo = container.querySelector("#busca-alimento").value.trim().toLocaleLowerCase("pt-BR");
+      const categoria = container.querySelector("#filtro-categoria-alimento").value;
+      const temFiltro = Boolean(termo || (categoria && categoria !== "__todas__"));
+      const filtrados = alimentos.filter((item) =>
+        (!termo || `${item.nome} ${item.categoria}`.toLocaleLowerCase("pt-BR").includes(termo))
+        && (!categoria || categoria === "__todas__" || item.categoria === categoria)
+      );
+      container.querySelector("#tabela-alimentos").innerHTML = temFiltro || categoria === "__todas__"
+        ? montarTabela(filtrados, saldo, podeEditar, podeExcluir)
+        : '<div class="empty-state"><span>⌕</span><p>Pesquise um alimento ou selecione uma categoria para exibir os resultados.</p></div>';
+      container.querySelector("#contagem-alimentos").textContent = temFiltro || categoria === "__todas__" ? `${filtrados.length} de ${alimentos.length} item(ns)` : "Selecione um filtro";
       ligarAcoes(container, alimentos, lotes, contexto);
-    });
+    };
+    container.querySelector("#busca-alimento").addEventListener("input", atualizarLista);
+    container.querySelector("#filtro-categoria-alimento").addEventListener("change", atualizarLista);
     ligarAcoes(container, alimentos, lotes, contexto);
   } catch (erro) {
     container.innerHTML = `<div class="error-state"><h3>Erro ao carregar alimentos</h3><p>${escaparHtml(erro.message)}</p><button class="button button-secondary" data-retry>Tentar novamente</button></div>`;

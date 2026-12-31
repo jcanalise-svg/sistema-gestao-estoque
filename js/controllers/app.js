@@ -139,10 +139,11 @@ function configurarNavegacao() {
     item.classList.toggle("hidden", !fluxograma.temAcessoFluxograma(perfilAtual));
   });
   const moduloEstoque = ["alimentos_view", "estoque_view", "recebimentos_view", "movimentacoes_view", "relatorios_view", "catalogos_view"].some((chave) => temPermissao(perfilAtual, chave));
+  const moduloRelatorios = temPermissao(perfilAtual, "relatorios_view") || temPermissao(perfilAtual, "estoque_view");
   const moduloFichas = temPermissao(perfilAtual, "ftp_view") || temPermissao(perfilAtual, "ftp_referencias_view");
   const moduloGestao = podeAdministrarEquipe(perfilAtual);
   const moduloAdministracao = perfilAtual.role === PERFIL.chefe || ["database_backup", "database_restore", "database_delete"].some((chave) => temPermissao(perfilAtual, chave));
-  const moduloEstado = { moduloEstoque, moduloFichas, moduloGestao, moduloAdministracao };
+  const moduloEstado = { moduloEstoque, moduloFichas, moduloRelatorios, moduloGestao, moduloAdministracao };
   document.querySelectorAll("[data-module-label]").forEach((item) => {
     const modulo = item.dataset.moduleLabel;
     const permitido = moduloAutorizado(modulo, moduloEstado);
@@ -151,7 +152,9 @@ function configurarNavegacao() {
   document.querySelectorAll("[data-module]").forEach((item) => {
     const modulo = item.dataset.module;
     const permitidoNoModulo = moduloAutorizado(modulo, moduloEstado);
-    const permitidoNaTela = !item.dataset.permission || temPermissao(perfilAtual, item.dataset.permission);
+    const permitidoNaTela = item.dataset.modulePermissionAny
+      ? item.dataset.modulePermissionAny.split(",").some((chave) => temPermissao(perfilAtual, chave))
+      : !item.dataset.permission || temPermissao(perfilAtual, item.dataset.permission);
     const permitido = permitidoNoModulo && permitidoNaTela;
     item.classList.toggle("hidden", !permitido || modulo !== moduloDaPagina(paginaAtual));
   });
@@ -170,6 +173,7 @@ function configurarNavegacao() {
 
 function moduloAutorizado(modulo, estado) {
   if (modulo === "estoque") return estado.moduloEstoque;
+  if (modulo === "relatorios") return estado.moduloRelatorios;
   if (modulo === "ftp") return estado.moduloFichas;
   if (modulo === "cardapios") return temPermissao(perfilAtual, "cardapios_view");
   if (modulo === "categorias" || modulo === "taco") return temPermissao(perfilAtual, "catalogos_view");

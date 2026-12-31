@@ -37,6 +37,27 @@ export async function renderizar(container, contexto, abaInicial = "categorias")
       </section>`;
 
     container.querySelectorAll("[data-catalog-tab]").forEach((botao) => botao.addEventListener("click", () => renderizar(container, contexto, botao.dataset.catalogTab)));
+    const filtroCatalogo = container.querySelector("#filtro-catalogo");
+    filtroCatalogo?.addEventListener("change", () => {
+      const valor = filtroCatalogo.value;
+      const listaCatalogo = container.querySelector("#lista-catalogo");
+      const linhas = [...listaCatalogo.querySelectorAll(".catalog-item")];
+      linhas.forEach((linha) => {
+        linha.hidden = valor !== "todos" && linha.dataset.catalogName !== valor;
+      });
+      const encontrou = valor === "todos" || linhas.some((linha) => !linha.hidden);
+      let vazio = listaCatalogo.querySelector("[data-filtro-vazio]");
+      if (valor && !encontrou && !vazio) {
+        vazio = document.createElement("li");
+        vazio.className = "empty-state compact";
+        vazio.dataset.filtroVazio = "";
+        vazio.textContent = "Nenhuma opção encontrada.";
+        listaCatalogo.append(vazio);
+      } else if (encontrou || !valor) {
+        vazio?.remove();
+      }
+      listaCatalogo.hidden = !valor;
+    });
     container.querySelector("#form-catalogo")?.addEventListener("submit", async (evento) => {
       evento.preventDefault();
       const form = evento.currentTarget;
@@ -78,7 +99,7 @@ export async function renderizar(container, contexto, abaInicial = "categorias")
 
 function montarConteudo(tipo, opcoes, podeCriar, podeEditar, podeExcluir) {
   const catalogo = catalogos[tipo];
-  const linhas = opcoes.map((item) => `<li class="catalog-item"><span>${escaparHtml(item.nome)}${tipo === "unidades" && item.fatorConversao ? `<small class="cell-subtitle">1 ${escaparHtml(item.nome)} = ${formatarNumero(item.fatorConversao)} ${escaparHtml(item.unidadeBase)}</small>` : ""}</span><small>${item.padrao ? "Padrão" : "Personalizada"}</small>${podeEditar || podeExcluir ? `<div class="table-actions">${podeEditar ? `<button class="button button-small button-secondary" data-edit-catalog="${escaparHtml(item.id)}">Alterar</button>` : ""}${podeExcluir ? `<button class="button button-small button-danger-ghost" data-delete-catalog="${escaparHtml(item.id)}">Excluir</button>` : ""}</div>` : ""}</li>`).join("");
+  const linhas = opcoes.map((item) => `<li class="catalog-item" data-catalog-name="${escaparHtml(item.nome)}"><span>${escaparHtml(item.nome)}${tipo === "unidades" && item.fatorConversao ? `<small class="cell-subtitle">1 ${escaparHtml(item.nome)} = ${formatarNumero(item.fatorConversao)} ${escaparHtml(item.unidadeBase)}</small>` : ""}</span><small>${item.padrao ? "Padrão" : "Personalizada"}</small>${podeEditar || podeExcluir ? `<div class="table-actions">${podeEditar ? `<button class="button button-small button-secondary" data-edit-catalog="${escaparHtml(item.id)}">Alterar</button>` : ""}${podeExcluir ? `<button class="button button-small button-danger-ghost" data-delete-catalog="${escaparHtml(item.id)}">Excluir</button>` : ""}</div>` : ""}</li>`).join("");
   const unidadesBase = tipo === "unidades" ? opcoes.map((item) => `<option value="${escaparHtml(item.nome)}">${escaparHtml(item.nome)}</option>`).join("") : "";
   return `<div class="catalog-content">
     ${podeCriar ? `<form id="form-catalogo" class="catalog-form">
@@ -87,7 +108,9 @@ function montarConteudo(tipo, opcoes, podeCriar, podeEditar, podeExcluir) {
       <button class="button button-primary" type="submit">＋ Cadastrar ${catalogo.singular}</button>
     </form>
     <p class="info-note">${tipo === "unidades" ? "Unidades conhecidas não precisam de conversão. Para uma unidade composta, informe a equivalência; exemplo: 1 dz = 12 un." : "Renomear atualiza os alimentos que usam a opção. Não é possível excluir uma opção em uso."}</p>` : '<p class="info-note">As alterações disponíveis dependem das permissões atribuídas pelo Gestor.</p>'}
-    <ul class="catalog-list">${linhas || '<li class="empty-state compact">Nenhuma opção cadastrada.</li>'}</ul>
+    <label for="filtro-catalogo">Buscar ${catalogo.singular} cadastrada</label>
+    <select id="filtro-catalogo"><option value="" selected>Selecione ${catalogo.singular} cadastrada</option><option value="todos">Todos</option>${opcoes.map((item) => `<option value="${escaparHtml(item.nome)}">${escaparHtml(item.nome)}</option>`).join("")}</select>
+    <ul class="catalog-list" id="lista-catalogo" hidden>${linhas || '<li class="empty-state compact">Nenhuma opção cadastrada.</li>'}</ul>
   </div>`;
 }
 
