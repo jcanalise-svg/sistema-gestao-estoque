@@ -23,6 +23,7 @@
 .panel-heading { display:flex; justify-content:space-between; align-items:flex-start; gap:15px; margin-bottom:17px; }
 .panel-heading p { color:var(--muted); font-size:.79rem; margin:0; }
 .page-toolbar { display:flex; justify-content:space-between; align-items:center; gap:18px; margin-bottom:22px; }
+.report-print-action { margin-left:auto; flex:none; }
 .toolbar-actions { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:10px; }
 .import-preview-wrap { max-height:360px; margin-top:12px; }
 .import-preview { min-width:900px; font-size:.82rem; }

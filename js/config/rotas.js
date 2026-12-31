@@ -46,8 +46,8 @@ export const ROTAS_SISTEMA = Object.freeze([
     ["Importar e atualizar os registros da TACO", ["catalogos_create"]],
     ["Associar ou desassociar referência TACO a alimento SIGUAN", ["catalogos_edit"]]
   ] } },
-  { id: "relatorios-gerais", titulo: "Relatórios", controlador: "relatoriosGerais.js", grupoNavegacao: "relatorios", acessoAlguma: ["relatorios_view", "estoque_view"], fluxo: { acoes: [] } },
   { id: "consulta-estoque", titulo: "Consulta", controlador: "consultaEstoque.js", grupoNavegacao: "estoque", acessoAlguma: ["alimentos_view", "estoque_view", "recebimentos_view", "movimentacoes_view"], fluxo: { acoes: [] } },
+  { id: "relatorios-gerais", titulo: "Relatórios", controlador: "relatoriosGerais.js", grupoNavegacao: "relatorios", acessoAlguma: ["relatorios_view", "estoque_view"], fluxo: { acoes: [] } },
   { id: "relatorios", titulo: "Relatórios", controlador: "relatorios.js", grupoNavegacao: "estoque", acessoAlguma: ["relatorios_view", "estoque_view"], fluxo: { acoes: [
     ["Consultar posição do estoque, validade, recebimentos e histórico", ["estoque_view"]],
     ["Filtrar relatórios de movimentações e entradas/saídas", ["estoque_view"]],

@@ -228,7 +228,8 @@ function renderizarConsultaEstoqueBaixo(container, alimentos, lotes, contexto) {
     const termo = normalizar(container.querySelector("#consulta-baixo-nome").value);
     const categoria = container.querySelector("#consulta-baixo-categoria").value;
     const status = container.querySelector("#consulta-baixo-status").value;
-    const filtrados = alimentos.filter((item) => {
+    const temFiltro = Boolean(loteTermo || termo || categoria || status);
+    const filtrados = temFiltro ? alimentos.filter((item) => {
       const atual = Number(saldo.get(item.id) || 0);
       const minimo = Number(item.estoqueMinimo || 0);
       const situacao = atual === 0 ? "sem-estoque" : atual < minimo ? "abaixo" : atual === minimo ? "no-limite" : "acima";
@@ -239,9 +240,11 @@ function renderizarConsultaEstoqueBaixo(container, alimentos, lotes, contexto) {
         && (!loteTermo || lotesDoAlimento.some((lote) => normalizar(lote.lote).startsWith(loteTermo)))
         && (!categoria || categoria === "todos" || item.categoria === categoria)
         && (!status || status === "todos" || situacao === status);
-    }).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
-    container.querySelector("#consulta-baixo-contagem").textContent = `${filtrados.length} alimento(s)`;
-    container.querySelector("#consulta-baixo-tabela").innerHTML = tabela(["Lote", "Alimento", "Categoria", "Saldo", "Mínimo", "Situação"], filtrados.map((item) => { const atual = Number(saldo.get(item.id) || 0); const minimo = Number(item.estoqueMinimo || 0); const lotesDoAlimento = lotes.filter((lote) => lote.alimentoId === item.id); return [lotesDoAlimento.map((lote) => lote.lote || "—").join(", ") || "—", item.nome, item.categoria || "—", `${formatarQuantidade(atual)} ${item.unidade || ""}`, `${formatarQuantidade(minimo)} ${item.unidade || ""}`, atual === 0 ? "Sem estoque" : atual < minimo ? "Abaixo do mínimo" : atual === minimo ? "No mínimo" : "Acima do mínimo"]; }));
+    }).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")) : [];
+    container.querySelector("#consulta-baixo-contagem").textContent = temFiltro ? `${filtrados.length} alimento(s)` : "";
+    container.querySelector("#consulta-baixo-tabela").innerHTML = temFiltro
+      ? tabela(["Lote", "Alimento", "Categoria", "Saldo", "Mínimo", "Situação"], filtrados.map((item) => { const atual = Number(saldo.get(item.id) || 0); const minimo = Number(item.estoqueMinimo || 0); const lotesDoAlimento = lotes.filter((lote) => lote.alimentoId === item.id); return [lotesDoAlimento.map((lote) => lote.lote || "—").join(", ") || "—", item.nome, item.categoria || "—", `${formatarQuantidade(atual)} ${item.unidade || ""}`, `${formatarQuantidade(minimo)} ${item.unidade || ""}`, atual === 0 ? "Sem estoque" : atual < minimo ? "Abaixo do mínimo" : "No mínimo"]; }))
+      : '<div class="empty-state compact"><p>Digite lote ou nome, ou selecione categoria/situação para consultar.</p></div>';
   };
   container.querySelectorAll("#consulta-baixo-nome, #consulta-baixo-lote").forEach((campo) => campo.addEventListener("input", atualizar));
   container.querySelectorAll("#consulta-baixo-categoria, #consulta-baixo-status").forEach((campo) => campo.addEventListener("change", atualizar));
