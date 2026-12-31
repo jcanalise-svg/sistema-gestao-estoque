@@ -195,6 +195,7 @@ input:disabled { background:#f2f5f3; color:#89958d; }
 .catalog-form label { font-weight:750; font-size:.78rem; color:#44544a; }
 .catalog-list { list-style:none; padding:0; margin:0; border:1px solid var(--line); border-radius:11px; overflow:hidden; }
 .catalog-item { display:flex; align-items:center; justify-content:space-between; gap:14px; padding:12px 15px; border-bottom:1px solid #edf1ee; }
+.catalog-item[hidden] { display:none; }
 .catalog-item:last-child { border-bottom:0; }
 .catalog-item small { color:var(--muted); font-size:.7rem; }
 .checkbox-row { display:flex; align-items:center; gap:8px; font-weight:550 !important; }
