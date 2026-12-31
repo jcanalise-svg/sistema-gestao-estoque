@@ -46,7 +46,11 @@ export const ROTAS_SISTEMA = Object.freeze([
     ["Importar e atualizar os registros da TACO", ["catalogos_create"]],
     ["Associar ou desassociar referência TACO a alimento SIGUAN", ["catalogos_edit"]]
   ] } },
-  { id: "relatorios", titulo: "Relatórios", controlador: "relatorios.js", grupoNavegacao: "estoque", acesso: ["relatorios_view"], fluxo: { acoes: [
+  { id: "relatorios-gerais", titulo: "Relatórios", controlador: "relatoriosGerais.js", grupoNavegacao: "relatorios", acessoAlguma: ["relatorios_view", "estoque_view"], fluxo: { acoes: [] } },
+  { id: "consulta-estoque", titulo: "Consulta", controlador: "consultaEstoque.js", grupoNavegacao: "estoque", acessoAlguma: ["alimentos_view", "estoque_view", "recebimentos_view", "movimentacoes_view"], fluxo: { acoes: [] } },
+  { id: "relatorios", titulo: "Relatórios", controlador: "relatorios.js", grupoNavegacao: "estoque", acessoAlguma: ["relatorios_view", "estoque_view"], fluxo: { acoes: [
+    ["Consultar posição do estoque, validade, recebimentos e histórico", ["estoque_view"]],
+    ["Filtrar relatórios de movimentações e entradas/saídas", ["estoque_view"]],
     ["Baixar Excel do controle de estoque", ["relatorios_export"]],
     ["Baixar Excel completo", ["relatorios_export"]],
     ["Baixar Excel de validade, estoque baixo ou período", ["relatorios_export"]],
@@ -82,9 +86,9 @@ export const ROTAS_SISTEMA = Object.freeze([
 export const ROTAS_POR_ID = Object.freeze(Object.fromEntries(ROTAS_SISTEMA.map((rota) => [rota.id, rota])));
 
 export const CARTOES_MODULOS = Object.freeze([
-  { id: "visao-geral", nome: "Visão geral", descricao: "Acompanhe o resumo do sistema e os principais indicadores disponíveis para seu perfil.", icone: "⌂", cor: "stock", acesso: ["dashboard_view"], rota: "visao-geral" },
-  { id: "estoque", nome: "Controle de Estoque", descricao: "Alimentos, lotes, recebimentos, movimentações e relatórios conforme seu acesso.", icone: "▤", cor: "stock", acessoAlguma: ["alimentos_view", "estoque_view", "recebimentos_view", "movimentacoes_view", "relatorios_view"], rotas: ["estoque-por-lote", "conferencia-recebimento", "alimentos", "movimentacoes", "relatorios"] },
+  { id: "estoque", nome: "Controle de Estoque", descricao: "Alimentos, lotes, recebimentos, movimentações e relatórios conforme seu acesso.", icone: "▤", cor: "stock", acessoAlguma: ["alimentos_view", "estoque_view", "recebimentos_view", "movimentacoes_view", "relatorios_view"], rota: "visao-geral" },
   { id: "ftp", nome: "Fichas Técnicas de Preparação", descricao: "Padronize preparações, consulte custos e organize a produção.", icone: "▧", cor: "ftp", acesso: ["ftp_view"], rota: "fichas-tecnicas" },
   { id: "cardapios", nome: "Planejamento de Cardápios", descricao: "Organize refeições usando fichas autorizadas, sem gerar baixas de estoque.", icone: "▦", cor: "menus", acesso: ["cardapios_view"], rota: "planejamento-cardapios" },
-  { id: "taco", nome: "Tabela TACO", descricao: "Consulte a composição nutricional dos alimentos e associe referências aos cadastros do SIGUAN.", icone: "▤", cor: "catalogs", acesso: ["catalogos_view"], rota: "tabela-taco" }
+  { id: "taco", nome: "Tabela TACO", descricao: "Consulte a composição nutricional dos alimentos e associe referências aos cadastros do SIGUAN.", icone: "▤", cor: "catalogs", acesso: ["catalogos_view"], rota: "tabela-taco" },
+  { id: "relatorios-gerais", nome: "Relatórios", descricao: "Consulte posição do estoque, validade, movimentações, recebimentos e histórico de alimentos.", icone: "▥", cor: "stock", acessoAlguma: ["relatorios_view", "estoque_view"], rota: "relatorios-gerais" }
 ]);
